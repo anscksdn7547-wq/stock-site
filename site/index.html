@@ -223,12 +223,12 @@ function list(){
   const pages=Math.max(1,Math.ceil(R.length/PAGE));page=Math.min(page,pages-1);
   const extra=M[S.sort]&&!COL.some(c=>c[0]===S.sort)?[[S.sort,M[S.sort][0]]]:[];
   const cols=[...COL.slice(0,6),...extra,...COL.slice(6)];$('list').classList.toggle('x',extra.length>0);
-  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'?`<th class="c-trend">${t}</th>`:`<th class="c-${k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
+  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'?`<th class="c-trend">${t}</th>`:`<th class="c-${k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
   const rows=R.slice(page*PAGE,(page+1)*PAGE),abs=rows.map(o=>Math.abs(o.ex||0)).sort((a,b)=>a-b),mx=abs[Math.floor(abs.length*.9)]||1;
   const cell={fav:o=>`<td><button class="star" data-f="${esc(o.code)}" aria-pressed="${fav.includes(o.code)}" aria-label="${esc(o.name)} 관심종목">${fav.includes(o.code)?'★':'☆'}</button></td>`,
     name:o=>`<td><button class="nm">${esc(o.name)}</button><span class="meta">${o.m?'코스닥':'코스피'} ${esc(o.code)}${o.f&8?', 거래정지':''}${o.f&1?', 관리·환기':''}</span></td>`,
     price:o=>`<td class="c-price">${n0(o.price)}</td>`,day:o=>`<td class="c-day ${cl(o.day)}">${pc(o.day)}</td>`,ret:o=>`<td class="${cl(o.ret)}">${pc(o.ret)}</td>`,
-    ex:o=>`<td><div class="ex"><span class="${cl(o.ex)}">${pc(o.ex,'%p')}</span><span class="bar">${o.ex?`<i class="${o.ex>0?'p':'n'}" style="width:${Math.min(50,Math.abs(o.ex)/mx*50)}%"></i>`:''}</span></div></td>`,
+    ex:o=>`<td><div class="ex"><span class="bar">${o.ex?`<i class="${o.ex>0?'p':'n'}" style="width:${Math.min(50,Math.abs(o.ex)/mx*50)}%"></i>`:''}</span><span class="${cl(o.ex)}">${pc(o.ex,'%p')}</span></div></td>`,
     trend:o=>`<td class="c-trend">${spark(o)}</td>`,cap:o=>`<td class="c-cap">${won(o.cap)}</td>`,avg:o=>`<td class="c-avg">${won(o.avg)}</td>`};
   const other=k=>o=>`<td>${o[k]==null?'–':['price','cap','amt','streak'].includes(k)?n0(o[k])+M[k][1]:o[k].toFixed(1)+M[k][1]}</td>`;
   $('list').tBodies[0].innerHTML=rows.map(o=>`<tr data-c="${esc(o.code)}" class="${o.code===sel?'on':''}">${cols.map(([k])=>(cell[k]||other(k))(o)).join('')}</tr>`).join('');
