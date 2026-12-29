@@ -1,0 +1,46 @@
+name: 시세 갱신과 배포
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    # 평일 한국시간 09:07 ~ 18:47, 20분 간격 (cron은 UTC)
+    - cron: "7,27,47 0-9 * * 1-5"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - id: day
+        run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      # 확정된 과거 시세는 하루 한 번 저장해 두고 다시 받지 않는다
+      - uses: actions/cache@v6
+        with:
+          path: cache
+          key: krx-${{ steps.day.outputs.d }}
+          restore-keys: krx-
+      - run: python3 update_data.py
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

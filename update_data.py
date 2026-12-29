@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""KRX 전 종목 일별 시세를 받아 site/data.json 으로 정리합니다. (추가 설치 불필요)
+
+출처: github.com/FinanceData/fdr_krx_data_cache (KRX 데이터, 평일 장중 약 10분 간격 갱신)
+"""
+import csv
+import datetime as dt
+import io
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+BASE = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/"
+FEED = "https://github.com/FinanceData/fdr_krx_data_cache/commits/master.atom"
+HERE = os.path.dirname(os.path.abspath(__file__))
+CACHE = os.path.join(HERE, "cache")
+OUT = os.path.join(HERE, "site", "data.json")
+FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
+MAX_DAYS = 250            # 최대 약 1년치 유지
+SPLIT = 0.35                # 가격제한폭(30%)을 넘는 차이는 액면분할 등으로 본다
+KST = dt.timezone(dt.timedelta(hours=9))
+
+
+def download(path):
+    """파일 내용을 돌려준다. 출처에 없는 파일이면 None, 그 밖의 오류는 그대로 올린다."""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(BASE + path, timeout=30) as r:
+                return r.read().decode("utf-8-sig")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if attempt == 2:
+                raise
+        except OSError:
+            if attempt == 2:
+                raise
+
+
+def rows(text):
+    return list(csv.DictReader(io.StringIO(text)))
+
+
+def num(s):
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def load_index(symbol, years):
+    out = {}
+    for y in years:
+        text = download(f"index/year_{symbol}/{y}.csv")
+        for r in rows(text) if text else []:
+            if num(r["Close"]) > 0:
+                out[r["Date"][:10]] = num(r["Close"])
+    return out
+
+
+def is_final(path, day):
+    """거래일로부터 이틀 이상 지나 저장한 파일만 확정치로 보고 다시 받지 않는다."""
+    if not os.path.exists(path):
+        return False
+    saved = dt.datetime.fromtimestamp(os.path.getmtime(path), KST).date()
+    return saved >= dt.date.fromisoformat(day) + dt.timedelta(days=2)
+
+
+def source_time():
+    """출처가 마지막으로 갱신된 시각(KST). 알 수 없으면 None."""
+    try:
+        with urllib.request.urlopen(FEED, timeout=15) as r:
+            m = re.search(r"<updated>([^<]+)</updated>", r.read().decode())
+        return dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone(KST)
+    except (OSError, AttributeError, ValueError):
+        return None
+
+
+def load_day(day, next_day):
+    """거래일 시세. 그날 파일이 없으면 다음 거래일 전의 휴장일 파일(직전 거래일 값)을 쓴다."""
+    cached = os.path.join(CACHE, day + ".csv")
+    if is_final(cached, day):
+        with open(cached, encoding="utf-8") as f:
+            return rows(f.read())
+    d = dt.date.fromisoformat(day)
+    end = dt.date.fromisoformat(next_day) if next_day else d + dt.timedelta(days=1)
+    while d < end:
+        text = download(f"listing/krx/{d}.csv")
+        if text:
+            with open(cached + ".tmp", "w", encoding="utf-8") as f:
+                f.write(text)
+            os.replace(cached + ".tmp", cached)
+            return rows(text)
+        d += dt.timedelta(days=1)
+    return None
+
+
+def load_desc(days):
+    for day in reversed(days[-10:]):
+        text = download(f"listing/desc/{day}.csv")
+        if text:
+            return {r["Code"]: r for r in rows(text)}
+    return {}
+
+
+def base_price(r):
+    """그날의 기준가 = 종가 - 전일대비 = (권리락 등이 없으면) 전 거래일의 확정 종가."""
+    return num(r["Close"]) - num(r["Changes"])
+
+
+def restore_closes(days, loaded):
+    """출처에는 장중에 수집된 채 확정되지 않은 날과 빠진 날이 있다. 다음 거래일의 기준가로 복원한다.
+
+    돌려주는 값: ({종목: 종가} 목록, 장중에 수집된 날의 집합, 복원한 누락일 목록)
+    """
+    closes = [{c: num(r["Close"]) for c, r in d.items() if num(r["Close"]) > 0} if d else None for d in loaded]
+    partial, restored = set(), []
+    for i in range(len(days) - 1):
+        nxt = loaded[i + 1]
+        if not nxt:
+            continue
+        base = {c: base_price(r) for c, r in nxt.items() if num(r["Close"]) > 0 and base_price(r) > 0}
+        if closes[i] is None:
+            closes[i] = base
+            restored.append(days[i])
+            continue
+        common = [c for c in base if c in closes[i] and num(nxt[c]["Volume"]) > 0]
+        off = sum(abs(base[c] / closes[i][c] - 1) > 0.0005 for c in common)
+        # 정상적인 날에는 권리락 종목 몇 개만 어긋난다. 여러 종목이 한꺼번에 어긋나면 장중 수집분.
+        if common and off / len(common) > 0.1:
+            partial.add(days[i])
+            for c in common:
+                if abs(base[c] / closes[i][c] - 1) <= SPLIT:
+                    closes[i][c] = base[c]
+    return closes, partial, restored
+
+
+def adjust(points, loose=frozenset()):
+    """액면분할·증자 등으로 기준가가 바뀐 날을 찾아 과거 종가를 현재 기준으로 환산.
+
+    points: [(종가, 기준가 또는 None) 또는 None]
+    loose: 종가를 복원한 위치. 작은 차이는 기준가 변경으로 보지 않는다.
+    """
+    out = [None] * len(points)
+    factor, base = 1.0, None
+    for i in range(len(points) - 1, -1, -1):
+        if points[i] is None:
+            base = None
+            continue
+        close, own_base = points[i]
+        if base and abs(base / close - 1) > (SPLIT if i in loose else 0.005):
+            factor *= base / close
+        out[i] = close * factor
+        base = own_base
+    return [None if v is None else (round(v) if v >= 1000 else round(v, 2)) for v in out]
+
+
+def build():
+    os.makedirs(CACHE, exist_ok=True)
+    today = dt.datetime.now(KST).date()
+    years = [today.year - 1, today.year]
+    kospi, kosdaq = load_index("ks11", years), load_index("kq11", years)
+    days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
+    if not days:
+        raise RuntimeError("지수 데이터를 받지 못했습니다.")
+
+    nexts = days[1:] + [None]
+    with ThreadPoolExecutor(8) as ex:
+        loaded = list(ex.map(lambda a: load_day(*a), zip(days, nexts)))
+    if not loaded[-1]:  # 오늘 지수만 먼저 올라온 경우
+        days, loaded = days[:-1], loaded[:-1]
+    daily = [{r["Code"]: r for r in rs} if rs else None for rs in loaded]
+    closes, partial, restored = restore_closes(days, daily)
+    missing = [d for d, c in zip(days, closes) if c is None]
+    keep = [i for i, c in enumerate(closes) if c is not None]
+    days, daily, closes = ([x[i] for i in keep] for x in (days, daily, closes))
+    loose = {i for i, d in enumerate(days) if d in partial or d in restored}
+    # 거래량 평균은 하루치가 온전한 날만 사용
+    full = [d for d, day in zip(daily[:-1], days) if d and day not in partial][-20:]
+    desc = load_desc(days)
+
+    industries, stocks = {}, []
+    for code, r in daily[-1].items():
+        if r["MarketId"] not in ("STK", "KSQ") or num(r["Close"]) <= 0:
+            continue
+        pts = [
+            (c[code], base_price(d[code]) if d and code in d else None) if c.get(code) else None
+            for c, d in zip(closes, daily)
+        ]
+        prev = [d[code] for d in full if code in d]
+        avg_vol = sum(num(h["Volume"]) for h in prev) / len(prev) if prev else 0
+        avg_amt = sum(num(h["Amount"]) for h in prev) / len(prev) if prev else 0
+        info = desc.get(code, {})
+        dept = r.get("Dept") or ""
+        name = r["Name"]
+        vol = num(r["Volume"])
+        flags = (
+            (1 if "관리종목" in dept or "투자주의환기" in dept else 0)
+            | (2 if "SPAC" in dept or "스팩" in name else 0)
+            | (4 if code[-1] != "0" else 0)            # 우선주
+            | (8 if vol == 0 and num(r["Open"]) == 0 else 0)  # 거래정지(당일 거래 없음)
+        )
+        ind = info.get("Industry") or "미분류"
+        stocks.append([
+            code, name, 0 if r["MarketId"] == "STK" else 1,
+            industries.setdefault(ind, len(industries)), flags,
+            int(num(r["Close"])), num(r["ChagesRatio"]), int(vol), round(num(r["Amount"]) / 1e8, 2),
+            round(num(r["Marcap"]) / 1e8), round(avg_amt / 1e8, 2),
+            round(vol / avg_vol, 2) if avg_vol else None,
+            info.get("Products") or "", (info.get("ListingDate") or "")[:10], adjust(pts, loose),
+        ])
+    if len(stocks) < 1000:
+        raise RuntimeError(f"종목 수가 비정상적으로 적습니다: {len(stocks)}")
+
+    now = dt.datetime.now(KST)
+    src = source_time()
+    # 마감(15:30) 시세가 반영되기 전에 수집된 값이면 장중 잠정치로 표시
+    asof = src or now
+    provisional = days[-1] == str(asof.date()) and (src is None or (src.hour, src.minute) < (15, 50))
+    data = {
+        "updated": now.strftime("%Y-%m-%d %H:%M"),
+        "source_time": src.strftime("%Y-%m-%d %H:%M") if src else None,
+        "provisional": provisional,
+        "dates": days, "missing": missing, "partial": sorted(partial), "restored": restored,
+        "kospi": [kospi[d] for d in days], "kosdaq": [kosdaq[d] for d in days],
+        "industries": list(industries), "stocks": stocks,
+    }
+    with open(OUT + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(OUT + ".tmp", OUT)
+    with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
+        json.dump({"updated": data["updated"]}, f)
+    return data
+
+
+if __name__ == "__main__":
+    try:
+        d = build()
+    except Exception as e:
+        sys.exit(f"갱신 실패: {e}")
+    print(f"완료: {len(d['stocks'])}종목, {d['dates'][0]} ~ {d['dates'][-1]} ({len(d['dates'])}거래일)"
+          + (f", 누락일 {d['missing']}" if d["missing"] else ""))

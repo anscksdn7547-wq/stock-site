@@ -1,0 +1,6 @@
+cache/
+__pycache__/
+*.zip
+site/data.json
+site/version.json
+site/*.tmp
