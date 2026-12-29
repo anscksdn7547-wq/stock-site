@@ -35,7 +35,7 @@ h1{font-size:clamp(28px,3.4vw,40px);line-height:1.1;margin:0;font-weight:700;let
 .seg button{padding:0 11px}
 #q{flex:1 1 260px;max-width:420px}
 #ind{max-width:260px}
-#add{max-width:240px}#more{display:none}.adv{margin-top:12px}
+#add,#sort{max-width:240px}#more{display:none}.adv{margin-top:12px}
 .cond{display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px 4px 4px 12px;font-size:15px}
 .cond input{width:96px;text-align:right}.cond span{color:var(--sub);font-size:14px}
 label.chk{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-size:15px;cursor:pointer}.chk input{min-height:0;width:18px;height:18px;accent-color:var(--s1)}
@@ -118,7 +118,7 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
 <p id="load" class="wrap">전 종목 시세를 불러오고 있습니다.</p>
 <main class="wrap" id="main" hidden>
   <section>
-    <div class="head"><h2 id="count" aria-live="polite"></h2><button id="fav" aria-pressed="false">관심종목만</button><button id="copy">결과 복사</button></div>
+    <div class="head"><h2 id="count" aria-live="polite"></h2><span class="seg"><select id="sort" aria-label="정렬 기준"></select><button id="dir"></button></span><button id="fav" aria-pressed="false">관심종목만</button><button id="copy">결과 복사</button></div>
     <p class="note" id="sum"></p>
     <div class="scroll"><table id="list"><thead><tr></tr></thead><tbody></tbody></table></div>
     <p id="empty" hidden>조건에 맞는 종목이 없습니다. 조건을 하나 빼거나 범위를 넓혀 보세요.</p>
@@ -193,7 +193,7 @@ function filter(){
     if(S.ind&&D.industries[o.ind]!==S.ind)return false;
     if(S.vs==='win'&&!(o.ex>0)||S.vs==='lose'&&!(o.ex<0))return false;
     return cs.every(([k,a,b])=>o[k]!=null&&o[k]>=a&&o[k]<=b)});
-  const k=S.sort,d=S.dir,rank=o=>o.key===q||o.code===q?0:o.key.startsWith(q)?1:o.key.includes(q)||isCho?2:3;
+  const k=S.sort,d=S.dir,rank=o=>o.key===q||o.code===q?0:o.key.includes(q)||isCho?1:2;
   R.sort((x,y)=>{if(q){const r=rank(x)-rank(y);if(r)return r}if(k==='name')return d*x.name.localeCompare(y.name,'ko');
     const a=x[k],b=y[k];return a==null?(b==null?0:1):b==null?-1:d*(a-b)||y.cap-x.cap});
 }
@@ -221,15 +221,18 @@ function market(){
 }
 function list(){
   const pages=Math.max(1,Math.ceil(R.length/PAGE));page=Math.min(page,pages-1);
-  const extra=M[S.sort]&&!COL.some(c=>c[0]===S.sort)?[[S.sort,M[S.sort][0]]]:[];
-  const cols=[...COL.slice(0,6),...extra,...COL.slice(6)];$('list').classList.toggle('x',extra.length>0);
-  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'?`<th class="c-trend">${t}</th>`:`<th class="c-${k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
+  const big=['cap','avg'].includes(S.sort); // 좁은 화면에서 숨는 열도 정렬 기준이면 앞으로 옮겨 항상 표시
+  const extra=big?COL.filter(c=>c[0]===S.sort):M[S.sort]&&!COL.some(c=>c[0]===S.sort)?[[S.sort,M[S.sort][0]]]:[];
+  $('sort').innerHTML=[['name','종목명'],...Object.entries(M).map(([k,v])=>[k,k==='ret'?PER[S.per]+' 등락률':v[0]])].map(([k,t])=>`<option value="${k}" ${k===S.sort?'selected':''}>${t}</option>`).join('');
+  $('dir').textContent=S.sort==='name'?(S.dir>0?'가나다순':'역순'):S.dir<0?'높은 순':'낮은 순';
+  const cols=[...COL.slice(0,6),...extra,...COL.slice(6).filter(c=>!big||c[0]!==S.sort)];$('list').classList.toggle('x',extra.length>0);
+  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'?`<th class="c-trend">${t}</th>`:`<th class="${big&&k===S.sort?'':'c-'+k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
   const rows=R.slice(page*PAGE,(page+1)*PAGE),abs=rows.map(o=>Math.abs(o.ex||0)).sort((a,b)=>a-b),mx=abs[Math.floor(abs.length*.9)]||1;
   const cell={fav:o=>`<td><button class="star" data-f="${esc(o.code)}" aria-pressed="${fav.includes(o.code)}" aria-label="${esc(o.name)} 관심종목">${fav.includes(o.code)?'★':'☆'}</button></td>`,
     name:o=>`<td><button class="nm">${esc(o.name)}</button><span class="meta">${o.m?'코스닥':'코스피'} ${esc(o.code)}${o.f&8?', 거래정지':''}${o.f&1?', 관리·환기':''}</span></td>`,
     price:o=>`<td class="c-price">${n0(o.price)}</td>`,day:o=>`<td class="c-day ${cl(o.day)}">${pc(o.day)}</td>`,ret:o=>`<td class="${cl(o.ret)}">${pc(o.ret)}</td>`,
     ex:o=>`<td><div class="ex"><span class="bar">${o.ex?`<i class="${o.ex>0?'p':'n'}" style="width:${Math.min(50,Math.abs(o.ex)/mx*50)}%"></i>`:''}</span><span class="${cl(o.ex)}">${pc(o.ex,'%p')}</span></div></td>`,
-    trend:o=>`<td class="c-trend">${spark(o)}</td>`,cap:o=>`<td class="c-cap">${won(o.cap)}</td>`,avg:o=>`<td class="c-avg">${won(o.avg)}</td>`};
+    trend:o=>`<td class="c-trend">${spark(o)}</td>`,cap:o=>`<td class="${S.sort==='cap'?'':'c-cap'}">${won(o.cap)}</td>`,avg:o=>`<td class="${S.sort==='avg'?'':'c-avg'}">${won(o.avg)}</td>`};
   const other=k=>o=>`<td>${o[k]==null?'–':['price','cap','amt','streak'].includes(k)?n0(o[k])+M[k][1]:o[k].toFixed(1)+M[k][1]}</td>`;
   $('list').tBodies[0].innerHTML=rows.map(o=>`<tr data-c="${esc(o.code)}" class="${o.code===sel?'on':''}">${cols.map(([k])=>(cell[k]||other(k))(o)).join('')}</tr>`).join('');
   $('list').hidden=!R.length;$('empty').hidden=!!R.length;
@@ -304,6 +307,8 @@ $('save').onsubmit=e=>{e.preventDefault();const t=$('pname').value.trim();if(!t)
 $('more').onclick=e=>{const o=e.currentTarget.getAttribute('aria-expanded')!=='true';e.currentTarget.setAttribute('aria-expanded',o);e.currentTarget.textContent=o?'추가 조건 접기':'시장, 업종, 제외 조건 더 보기';document.querySelectorAll('.adv').forEach(x=>x.classList.toggle('open',o))};
 $('reset').onclick=()=>{S=clone(BASE);change()};
 $('fav').onclick=e=>{favOnly=!favOnly;e.currentTarget.setAttribute('aria-pressed',favOnly);change(false)};
+const resort=(k,d)=>{S.sort=k;S.dir=d;page=0;filter();list();save()};
+$('sort').onchange=e=>resort(e.target.value,e.target.value==='name'?1:-1);$('dir').onclick=()=>resort(S.sort,-S.dir);
 $('copy').onclick=async e=>{const b=e.currentTarget,t=[['종목','코드','시장','주가','당일(%)',PER[S.per]+' 등락(%)','지수 대비(%p)','시가총액(억)','20일 평균 거래대금(억)'],...R.map(o=>[o.name,o.code,o.m?'코스닥':'코스피',o.price,o.day,o.ret?.toFixed(2)??'',o.ex?.toFixed(2)??'',o.cap,o.avg])].map(r=>r.join('\t')).join('\n');
   try{await navigator.clipboard.writeText(t);b.textContent='복사됨, 엑셀에 붙여넣기'}catch{b.textContent='복사하지 못했습니다'}setTimeout(()=>b.textContent='결과 복사',2500)};
 $('list').onclick=e=>{const s=e.target.closest('[data-s]'),f=e.target.closest('[data-f]'),r=e.target.closest('tr[data-c]');
