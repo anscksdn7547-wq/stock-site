@@ -11,6 +11,7 @@
 --bg:light-dark(#ffffff,#121316);--panel:light-dark(#f3f4f6,#1c1e23);--ink:light-dark(#17181c,#efeff1);--sub:light-dark(#5d626c,#a0a5af);
 --line:light-dark(#e2e4e8,#30333a);--axis:light-dark(#bfc3ca,#4a4e57);--hover:light-dark(#f7f8f9,#1a1c20);
 --up:light-dark(#d22f31,#ff7b7b);--down:light-dark(#1b64be,#6aabf1);--upf:light-dark(#ec4647,#eb6263);--downf:light-dark(#257de0,#338ced);
+--h0:light-dark(#e6e7ea,#383b42);--hr:light-dark(#b80f16,#ff4d4d);--hb:light-dark(#0b46a8,#3f97ff);
 --s1:light-dark(#6a4ce2,#9887ef);--s2:light-dark(#f47230,#e76624);--s3:light-dark(#00b894,#00a888)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -54,8 +55,6 @@ td:first-child,th:first-child{width:44px;padding:0}
 .meta{display:block;font-size:13px;color:var(--sub)}
 .star{border:0;background:none;padding:0;width:44px;color:var(--axis);font-size:20px}.star[aria-pressed=true]{background:none;color:var(--ink)}
 .ex{display:flex;align-items:center;gap:8px;justify-content:flex-end}
-.bar{position:relative;width:84px;height:12px;flex:none}.bar::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;width:1px;background:var(--axis)}
-.bar i{position:absolute;top:0;bottom:0}.bar .p{left:50%;background:var(--upf);border-radius:0 4px 4px 0}.bar .n{right:50%;background:var(--downf);border-radius:4px 0 0 4px}
 .pager{display:flex;gap:8px;align-items:center;justify-content:center;margin-top:16px}
 #empty{padding:40px 0;text-align:center;color:var(--sub)}
 aside{border-top:2px solid var(--ink);padding-top:16px}
@@ -75,14 +74,20 @@ footer{border-top:1px solid var(--line);padding-block:20px 40px;font-size:14px;c
 @media(min-width:1180px){main{grid-template-columns:minmax(0,1fr) clamp(400px,29vw,460px)}aside{position:sticky;top:12px;align-self:start;max-height:calc(100vh - 24px);overflow:auto}}
 @media(max-width:1179px){aside{position:fixed;inset:0;z-index:5;background:var(--bg);overflow:auto;padding:12px max(16px,2.5vw) 32px;border:0;display:none}aside.open{display:block}#close{display:block;margin-left:auto}body.lock{overflow:hidden}}
 #cols{background:var(--panel);border-radius:10px;padding:8px 16px;margin-bottom:12px}#cols p{margin:6px 0 0;font-size:14px;color:var(--sub)}#cols label{margin-right:18px}
-#list.many .bar,#list.many .c-trend,#list.many .c-cap,#list.many .c-avg{display:none}#list.many tr{background:var(--bg)}#list.many tr.on{background:var(--panel)}#list.many tbody tr:hover{background:var(--hover)}
+#list.many .c-heat,#list.many .c-trend,#list.many .c-cap,#list.many .c-avg{display:none}#list.many tr{background:var(--bg)}#list.many tr.on{background:var(--panel)}#list.many tbody tr:hover{background:var(--hover)}
 #list.many :is(td,th):nth-child(-n+2){position:sticky;left:0;z-index:1;background:inherit}#list.many :is(td,th):nth-child(2){left:44px}#list.many td{padding-inline:6px}#list.many td:nth-child(2){min-width:132px}#list.many th button{padding-inline:6px}#list.many td:first-child{padding:0}
 main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-child(2){white-space:normal;min-width:70px}.nm,.meta{overflow-wrap:anywhere}#list th button{white-space:normal;text-align:inherit;word-break:keep-all;line-height:1.3}
-@container(max-width:940px){#list .c-avg{display:none}}@container(max-width:1040px){#list.x .c-avg{display:none}}
-@container(max-width:850px){#list .c-cap{display:none}}@container(max-width:950px){#list.x .c-cap{display:none}}
-@container(max-width:770px){#list .bar{display:none}}@container(max-width:870px){#list.x .bar{display:none}}
-@container(max-width:670px){#list .c-trend{display:none}}@container(max-width:770px){#list.x .c-trend{display:none}}
-@container(max-width:540px){#list .c-day{display:none}}@container(max-width:640px){#list.x .c-day{display:none}}
+@container(max-width:985px){#list .c-trend{display:none}}@container(max-width:1075px){#list.x .c-trend{display:none}}
+@container(max-width:865px){#list .c-avg{display:none}}@container(max-width:955px){#list.x .c-avg{display:none}}
+@container(max-width:775px){#list .c-cap{display:none}}@container(max-width:865px){#list.x .c-cap{display:none}}
+@container(max-width:690px){#list .c-day{display:none}}@container(max-width:780px){#list.x .c-day{display:none}}
+@container(max-width:620px){#list .c-heat{display:none}}@container(max-width:620px){#list.x .c-heat{display:none}}
+.heat{display:block;width:100%;height:20px;border-radius:3px;background:var(--h0)}td.c-heat{width:200px;min-width:190px}
+.hrow{display:none}#list.many .hrow{display:table-row}@container(max-width:620px){.hrow{display:table-row}#list tr:has(+.hrow)>td{border-bottom:0}}#list.many tr:has(+.hrow)>td{border-bottom:0}
+#list .hrow td{position:static;width:auto;padding:0 0 10px;text-align:left}.hrow div{position:sticky;left:0;width:100cqw}
+#key{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;font-size:14px;color:var(--sub);margin:6px 0 10px}#key svg{width:180px;height:12px;border-radius:3px}
+#big .heat{height:52px;border-radius:6px;touch-action:pan-y}.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin:4px 0 20px}
+#htip{position:fixed;top:0;left:0;z-index:9}
 @container(max-width:1000px){#list.many .c-day{display:none}}
 @container(max-width:600px){#list.many td:nth-child(2){min-width:92px}}
 @container(max-width:440px){#list.x .c-price{display:none}}
@@ -127,12 +132,14 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
     <div class="head"><button id="allper" aria-pressed="false">기간별 지수 대비 한눈에</button><button id="pick" aria-expanded="false">표시할 정보 고르기</button></div>
     <div id="cols" hidden></div>
     <p class="note" id="sum"></p>
+    <div id="key"></div>
     <div class="scroll"><table id="list"><thead><tr></tr></thead><tbody></tbody></table></div>
     <p id="empty" hidden>조건에 맞는 종목이 없습니다. 조건을 하나 빼거나 범위를 넓혀 보세요.</p>
     <div class="pager"><button id="prev">이전</button><span id="page"></span><button id="next">다음</button></div>
   </section>
   <aside id="detail" aria-label="종목 상세"></aside>
 </main>
+<div class="tip" id="htip" hidden></div>
 <footer class="wrap">
   <p>지수 대비(%p)는 같은 기간의 종목 등락률에서 지수 등락률을 뺀 값입니다. 빨강은 지수보다 강함, 파랑은 약함을 뜻합니다.</p>
   <p id="src"></p>
@@ -169,7 +176,7 @@ const cho=s=>[...s].map(c=>{const k=c.charCodeAt(0)-44032;return k>=0&&k<11172?C
 const norm=s=>s.toLowerCase().replace(/\s/g,'');
 const bench=(o,b=S.bench)=>b==='own'?(o.m?'kosdaq':'kospi'):b;
 const BN={kospi:'코스피',kosdaq:'코스닥'};
-const COL=[['fav',''],['name','종목'],['price','주가'],['day','당일'],['ret',''],['ex','지수 대비'],['trend','지수 대비 추이'],['cap','시가총액'],['avg','평균 거래대금']];
+const COL=[['fav',''],['name','종목'],['price','주가'],['day','당일'],['ret',''],['ex','지수 대비'],['heat','하루하루 지수 대비'],['trend','지수 대비 추이'],['cap','시가총액'],['avg','평균 거래대금']];
 
 function prep(d){
   D=d;const last=d.dates.length-1,now=new Date(d.dates[last]);
@@ -206,6 +213,17 @@ function filter(){
   const k=S.sort,d=S.dir,rank=o=>o.key===q||o.code===q?0:o.key.includes(q)||isCho?1:2;
   R.sort((x,y)=>{if(q){const r=rank(x)-rank(y);if(r)return r}if(k==='name')return d*x.name.localeCompare(y.name,'ko');
     const a=x[k],b=y[k];return a==null?(b==null?0:1):b==null?-1:d*(a-b)||y.cap-x.cap});
+}
+// 하루하루의 지수 대비(%p)를 색으로: 0은 회색, ±5%p 이상이면 가장 진한 색
+const FULL=5,STEP=10,hue=l=>l?`color-mix(in oklab,var(${l>0?'--hr':'--hb'}) ${12+8.8*Math.abs(l)}%,var(--h0))`:'var(--h0)';
+const level=v=>Math.max(-STEP,Math.min(STEP,Math.round(v/FULL*STEP)));
+const range=()=>{const n=D.dates.length-1;return[S.per?Math.max(0,n-S.per)+1:1,n]};
+const chg=(a,i)=>a[i]&&a[i-1]?(a[i]/a[i-1]-1)*100:null;
+const beat=(o,i)=>{const v=chg(o.c,i);return v==null?null:v-chg(D[bench(o)],i)};
+function heat(o){
+  const[a,z]=range(),n=z-a+1,g={};let w=0,t=0;
+  for(let i=a;i<=z;i++){const v=beat(o,i);if(v!=null){t++;if(v>0)w++}const l=v==null?'x':level(v);g[l]=(g[l]||'')+`M${i-a} 0h1.04v1h-1.04z`}
+  return`<svg class="heat" data-h="${esc(o.code)}" viewBox="0 0 ${n} 1" preserveAspectRatio="none" role="img" aria-label="하루하루 지수 대비 색, ${t}일 중 ${w}일 지수를 이김">${Object.entries(g).map(([l,d])=>`<path d="${d}" fill="${l==='x'?'var(--bg)':hue(+l)}"/>`).join('')}</svg>`;
 }
 function spark(o){
   const n=D.dates.length-1,i0=S.per>5?n-S.per:S.per?n-20:0,b=D[bench(o)],p=[];let s=Math.max(0,i0);
@@ -247,20 +265,21 @@ function list(){
   $('list').classList.toggle('many',S.cols.length>0);
   const dup=S.sort!=='ex'&&S.cols.includes('ex'+S.per); // 같은 기간의 지수 대비가 두 번 나오지 않게
   const cols=[...COL.slice(0,dup?5:6),...extra,...add,...COL.slice(6).filter(c=>!big||c[0]!==S.sort)];$('list').classList.toggle('x',extra.length+add.length>0);
-  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'?`<th class="c-trend">${t}</th>`:`<th class="${big&&k===S.sort?'':'c-'+k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
-  const rows=R.slice(page*PAGE,(page+1)*PAGE),abs=rows.map(o=>Math.abs(o.ex||0)).sort((a,b)=>a-b),mx=abs[Math.floor(abs.length*.9)]||1;
+  $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'||k==='heat'?`<th class="c-${k}">${t}</th>`:`<th class="${big&&k===S.sort?'':'c-'+k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PER[S.per]+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
+  const rows=R.slice(page*PAGE,(page+1)*PAGE);
   const cell={fav:o=>`<td><button class="star" data-f="${esc(o.code)}" aria-pressed="${fav.includes(o.code)}" aria-label="${esc(o.name)} 관심종목">${fav.includes(o.code)?'★':'☆'}</button></td>`,
     name:o=>`<td><button class="nm">${esc(o.name)}</button><span class="meta">${o.m?'코스닥':'코스피'} ${esc(o.code)}${o.f&8?', 거래정지':''}${o.f&1?', 관리·환기':''}</span></td>`,
     price:o=>`<td class="c-price">${n0(o.price)}</td>`,day:o=>`<td class="c-day ${cl(o.day)}">${pc(o.day)}</td>`,ret:o=>`<td class="${cl(o.ret)}">${pc(o.ret)}</td>`,
-    ex:o=>`<td><div class="ex"><span class="bar">${o.ex?`<i class="${o.ex>0?'p':'n'}" style="width:${Math.min(50,Math.abs(o.ex)/mx*50)}%"></i>`:''}</span><span class="${cl(o.ex)}">${pc(o.ex,'%p')}</span></div></td>`,
+    ex:o=>`<td class="${cl(o.ex)}">${pc(o.ex,'%p')}</td>`,heat:o=>`<td class="c-heat">${heat(o)}</td>`,
     trend:o=>`<td class="c-trend">${spark(o)}</td>`,cap:o=>`<td class="${S.sort==='cap'?'':'c-cap'}">${won(o.cap)}</td>`,avg:o=>`<td class="${S.sort==='avg'?'':'c-avg'}">${won(o.avg)}</td>`};
   const other=k=>/^ex\d/.test(k)?o=>`<td class="${cl(o[k])}">${pc(o[k],'%p')}</td>`:o=>`<td>${o[k]==null?'–':['price','cap','amt','streak'].includes(k)?n0(o[k])+M[k][1]:o[k].toFixed(1)+M[k][1]}</td>`;
-  $('list').tBodies[0].innerHTML=rows.map(o=>`<tr data-c="${esc(o.code)}" class="${o.code===sel?'on':''}">${cols.map(([k])=>(cell[k]||other(k))(o)).join('')}</tr>`).join('');
+  $('list').tBodies[0].innerHTML=rows.map(o=>`<tr data-c="${esc(o.code)}" class="${o.code===sel?'on':''}">${cols.map(([k])=>(cell[k]||other(k))(o)).join('')}</tr><tr class="hrow ${o.code===sel?'on':''}" data-c="${esc(o.code)}"><td colspan="${cols.length}"><div>${heat(o)}</div></td></tr>`).join('');
   $('list').hidden=!R.length;$('empty').hidden=!!R.length;
   $('empty').textContent=favOnly&&!fav.length?'아직 관심종목이 없습니다. 목록에서 ☆를 눌러 담아 보세요.':'조건에 맞는 종목이 없습니다. 조건을 하나 빼거나 범위를 넓혀 보세요.';
   $('count').textContent=`${n0(R.length)}종목`;
   const g=R.filter(o=>o.ex!=null),w=g.filter(o=>o.ex>0).length;
   $('sum').textContent=g.length?`이 중 ${n0(w)}종목(${(w/g.length*100).toFixed(0)}%)이 최근 ${PER[S.per]} 동안 ${S.bench==='own'?'소속 시장 지수':BN[S.bench]}를 이겼습니다.`:'';
+  $('key').innerHTML=`<span>하루하루 색: 지수보다 약함</span><span>−${FULL}%p</span><svg viewBox="0 0 ${2*STEP+1} 1" preserveAspectRatio="none" aria-hidden="true">${Array.from({length:2*STEP+1},(_,i)=>`<rect x="${i}" width="1.04" height="1" fill="${hue(i-STEP)}"/>`).join('')}</svg><span>+${FULL}%p</span><span>강함. 왼쪽이 과거, 오른쪽이 최근 (${PER[S.per]}, ${range()[1]-range()[0]+1}거래일)</span>`;$('key').hidden=!R.length;
   $('page').textContent=`${page+1} / ${pages}`;$('prev').disabled=!page;$('next').disabled=page>=pages-1;document.querySelector('.pager').hidden=pages<2;
 }
 // 차트: 여러 선 또는 지수 대비 면적·막대
@@ -295,6 +314,8 @@ function detail(){
   <p class="note">${o.m?'코스닥':'코스피'} ${esc(o.code)}, ${esc(D.industries[o.ind])}</p>
   <div class="price"><b>${n0(o.price)}원</b><span class="${cl(o.day)}">당일 ${pc(o.day)}</span></div>
   <p class="verdict">${verdict}</p>
+  <h3>하루하루 ${BN[bk]} 대비, ${S.per?'최근 '+PER[S.per]:'전체 기간'}</h3>
+  <div id="big">${heat(o)}<div class="ends"><span>${D.dates[range()[0]].slice(5).replace('-','/')}</span>${S.per===1?'':`<span>${D.dates[n].slice(5).replace('-','/')}</span>`}</div></div>
   <h3>등락률 비교, ${short?'시세가 있는 '+ds[0]+'부터':lab}</h3>
   <div class="leg"><span><i style="background:var(--s1)"></i>${esc(o.name)} ${pc(st[st.length-1])}</span><span><i style="background:var(--s2)"></i>코스피 ${pc(kp[kp.length-1])}</span><span><i style="background:var(--s3)"></i>코스닥 ${pc(kq[kq.length-1])}</span></div>
   <div class="chart" id="c1"></div>
@@ -344,6 +365,11 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&$('detail').classList.contai
 for(const[i,d]of[['prev',-1],['next',1]])$(i).onclick=()=>{page+=d;list();$('main').scrollIntoView()};
 const byHash=()=>{const m=/^#s-(\w+)$/.exec(location.hash);if(m&&D&&A.some(o=>o.code===m[1])&&m[1]!==sel)open(m[1])};
 addEventListener('hashchange',byHash);
+const hover=e=>{const h=e.target.closest?.('.heat[data-h]'),t=$('htip');if(!h){t.hidden=true;return}
+  const o=A.find(a=>a.code===h.dataset.h),[a,z]=range(),b=h.getBoundingClientRect(),i=Math.max(a,Math.min(z,a+Math.floor((e.clientX-b.left)/b.width*(z-a+1)))),v=beat(o,i);
+  t.innerHTML=`${D.dates[i]}<br>`+(v==null?'시세 없음':`<b class="${cl(v)}">${pc(v,'%p')}</b> ${BN[bench(o)]} 대비<br>${esc(o.name)} ${pc(chg(o.c,i))}, ${BN[bench(o)]} ${pc(chg(D[bench(o)],i))}`);
+  t.hidden=false;t.style.left=Math.max(4,Math.min(innerWidth-t.offsetWidth-4,e.clientX-t.offsetWidth/2))+'px';t.style.top=(b.top-t.offsetHeight-6<4?b.bottom+6:b.top-t.offsetHeight-6)+'px'};
+addEventListener('pointermove',hover);addEventListener('pointerdown',hover);addEventListener('scroll',()=>{$('htip').hidden=true},true);
 addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;document.body.classList.toggle('lock',!wide()&&$('detail').classList.contains('open'));if(wide()&&!sel&&R[0]){sel=R[0].code;list();detail()}else charts()}});
 
 async function get(){

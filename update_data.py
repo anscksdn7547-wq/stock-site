@@ -171,6 +171,8 @@ def build():
     nexts = days[1:] + [None]
     with ThreadPoolExecutor(8) as ex:
         loaded = list(ex.map(lambda a: load_day(*a), zip(days, nexts)))
+    # 가격이 비어 있는 파일은 받지 못한 날과 똑같이 다룬다 (예: 2026-12-03)
+    loaded = [rs if rs and sum(num(r["Close"]) > 0 for r in rs) >= 1000 else None for rs in loaded]
     if not loaded[-1]:  # 오늘 지수만 먼저 올라온 경우
         days, loaded = days[:-1], loaded[:-1]
     daily = [{r["Code"]: r for r in rs} if rs else None for rs in loaded]
