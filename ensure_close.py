@@ -6,6 +6,7 @@ GitHub의 예약 실행은 자주 늦거나 건너뛴다. 그래서 하루에 �
 """
 import datetime as dt
 import json
+import os
 import subprocess
 import sys
 import time
@@ -38,11 +39,13 @@ def main():
         time.sleep((ready - now).total_seconds())
     target = u.last_close_weekday(dt.datetime.now(u.KST))
     wait = 10
-    while settled() < target:
+    force = os.environ.get("FORCE") == "1"  # 시험용: 이미 반영됐어도 배포를 한 번 시킨다
+    while force or settled() < target:
+        force = False
         if time.monotonic() > LIMIT - 60 * (wait + 5):
             sys.exit(f"{target} 마감 시세를 반영하지 못했습니다.")
         log(f"{target} 마감 시세가 아직 없어 배포를 실행합니다")
-        subprocess.run(["gh", "workflow", "run", "deploy.yml", "-R", REPO], check=False)
+        subprocess.run(["gh", "workflow", "run", "deploy.yml", "-R", REPO, "--ref", "main"], check=False)
         for _ in range(10):
             time.sleep(30)
             if settled() >= target:

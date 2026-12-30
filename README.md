@@ -17,6 +17,11 @@ python3 server.py
 저장소의 Settings → Pages → Source를 "GitHub Actions"로 바꾸면 `.github/workflows/deploy.yml`이
 평일 장중 약 20분 간격으로 시세를 갱신해 배포합니다. 예약 실행은 GitHub 사정에 따라 늦어질 수 있습니다.
 
+### 장 마감 시세
+
+`.github/workflows/close.yml`이 장 마감 시세가 사이트에 반영됐는지 확인하고, 안 됐으면 배포를 다시 시킵니다.
+원본 자료가 늦으면 `update_data.py`가 한국거래소(data.krx.co.kr)에서 종가를 직접 받습니다.
+
 ## 구성
 
 - `update_data.py` 시세 수집·정리 → `site/data.json`
