@@ -1,0 +1,31 @@
+name: 장 마감 시세 확인
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 예약이 늦거나 건너뛰는 일이 많아 여러 번 걸어 둔다. 이미 반영됐으면 바로 끝난다. (cron은 UTC)
+    - cron: "7,22,37,52 3-14 * * 1-5"  # 평일 한국시간 12:07 ~ 23:52
+    - cron: "7,37 15-23 * * 1-5"       # 다음 날 00:07 ~ 08:37
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: close-watch
+  cancel-in-progress: false
+
+jobs:
+  close:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: python3 ensure_close.py "https://${OWNER}.github.io/${NAME}/" "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          NAME: ${{ github.event.repository.name }}

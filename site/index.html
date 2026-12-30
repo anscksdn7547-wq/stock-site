@@ -380,8 +380,8 @@ async function get(){
 }
 function info(){
   const d=D,l=d.dates[d.dates.length-1];ver=d.updated;
-  $('asof').textContent=`${l} ${d.provisional?'장중 시세'+(d.source_time?.startsWith(l)?` (${d.source_time.slice(11)} 수집)`:''):'종가'} 기준, 실시간 아님`;
-  $('src').textContent=`시세는 KRX 자료를 모은 FinanceData/fdr_krx_data_cache에서 받았으며 ${d.dates[0]}부터 ${n0(d.dates.length)}거래일치입니다${d.missing.length?` (출처 누락: ${d.missing.join(', ')})`:''}. ${d.partial.length||d.restored.length?`출처가 장중에 수집한 채 확정하지 않은 ${d.partial.length}일${d.restored.length?`과 빠뜨린 ${d.restored.join(', ')}`:''}의 종가는 다음 거래일 기준가로 복원했습니다. `:''}‘전체’ 기간과 최고·최저 종가는 이 범위 안의 값입니다. 과거 주가는 액면분할·증자를 반영했고 현금배당은 반영하지 않았습니다.`;
+  $('asof').textContent=`${l} ${d.provisional?'장중 시세'+(!d.direct&&d.source_time?.startsWith(l)?` (${d.source_time.slice(11)} 수집)`:''):'종가'} 기준, 실시간 아님`;
+  $('src').textContent=`시세는 KRX 자료를 모은 FinanceData/fdr_krx_data_cache에서 받았으며${d.direct?` (${d.direct} 종가는 한국거래소에서 직접 조회)`:''} ${d.dates[0]}부터 ${n0(d.dates.length)}거래일치입니다${d.missing.length?` (출처 누락: ${d.missing.join(', ')})`:''}. ${d.partial.length||d.restored.length?`출처가 장중에 수집한 채 확정하지 않은 ${d.partial.length}일${d.restored.length?`과 빠뜨린 ${d.restored.join(', ')}`:''}의 종가는 다음 거래일 기준가로 복원했습니다. `:''}‘전체’ 기간과 최고·최저 종가는 이 범위 안의 값입니다. 과거 주가는 액면분할·증자를 반영했고 현금배당은 반영하지 않았습니다.`;
 }
 async function start(o){
   try{o=o?.S?o:JSON.parse(localStorage.getItem(KEY))}catch{o=null}

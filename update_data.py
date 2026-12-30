@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """KRX 전 종목 일별 시세를 받아 site/data.json 으로 정리합니다. (추가 설치 불필요)
 
-출처: github.com/FinanceData/fdr_krx_data_cache (KRX 데이터, 평일 장중 약 10분 간격 갱신)
+출처: github.com/FinanceData/fdr_krx_data_cache (KRX 데이터)
+장이 끝났는데 출처가 아직 마감 시세를 올리지 않았으면 KRX(data.krx.co.kr)에서 종가를 직접 받습니다.
 """
 import csv
 import datetime as dt
@@ -10,11 +11,15 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-BASE = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/master/data/"
+RAW = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/{}/data/"
+BASE = RAW.format("master")
+KRX = "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
 FEED = "https://github.com/FinanceData/fdr_krx_data_cache/commits/master.atom"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache")
@@ -22,6 +27,8 @@ OUT = os.path.join(HERE, "site", "data.json")
 FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
 MAX_DAYS = 250            # 최대 약 1년치 유지
 SPLIT = 0.35                # 가격제한폭(30%)을 넘는 차이는 액면분할 등으로 본다
+KRX_READY = dt.time(16, 0)     # KRX 통계에 종가(15:30)가 반영되었다고 보는 시각
+SOURCE_READY = dt.time(16, 20)  # 출처가 이 시각 이후에 갱신되었으면 종가가 담긴 것으로 본다
 KST = dt.timezone(dt.timedelta(hours=9))
 
 
@@ -70,18 +77,110 @@ def is_final(path, day):
     return saved >= dt.date.fromisoformat(day) + dt.timedelta(days=2)
 
 
-def source_time():
-    """출처가 마지막으로 갱신된 시각(KST). 알 수 없으면 None."""
+def source_commit():
+    """출처의 마지막 갱신 (시각(KST), 커밋). 알 수 없으면 (None, "master")."""
     try:
         with urllib.request.urlopen(FEED, timeout=15) as r:
-            m = re.search(r"<updated>([^<]+)</updated>", r.read().decode())
-        return dt.datetime.fromisoformat(m.group(1).replace("Z", "+00:00")).astimezone(KST)
+            text = r.read().decode()
+        at = re.search(r"<updated>([^<]+)</updated>", text).group(1)
+        sha = re.search(r"Commit/([0-9a-f]{40})", text)
+        return (dt.datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone(KST),
+                sha.group(1) if sha else "master")
     except (OSError, AttributeError, ValueError):
-        return None
+        return None, "master"
+
+
+def moment(day, t):
+    return dt.datetime.combine(dt.date.fromisoformat(day), t, KST)
+
+
+def last_close_weekday(now):
+    """이미 장이 끝난 가장 최근 평일. 휴장일 여부는 KRX 응답이나 출처로 따로 판단한다."""
+    d = now.date() if now.time() >= KRX_READY else now.date() - dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return str(d)
+
+
+def krx(bld, **params):
+    """KRX 통계 조회. 대량 조회는 차단되므로 하루 몇 번만, 간격을 두고 부른다."""
+    body = urllib.parse.urlencode({"bld": "dbms/MDC/STAT/standard/" + bld, "share": "1", "money": "1",
+                                   "csvxls_isNo": "false", **params}).encode()
+    req = urllib.request.Request(KRX, body, {
+        "User-Agent": "Mozilla/5.0 (compatible; daily-close-updater)",
+        "Referer": "https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd",
+    })
+    with urllib.request.urlopen(req, timeout=40) as r:
+        text = r.read().decode("utf-8", "replace")
+    time.sleep(1)
+    try:
+        return json.loads(text)
+    except ValueError:
+        raise RuntimeError("KRX가 시세 대신 다른 응답을 보냈습니다: " + " ".join(text.split())[:120])
+
+
+def krx_indexes(until):
+    """until까지 최근 2주의 {날짜: 지수} (코스피, 코스닥)"""
+    start = dt.date.fromisoformat(until) - dt.timedelta(days=14)
+    out = []
+    for market in "12":
+        j = krx("MDCSTAT00301", indIdx=market, indIdx2="001", strtDd=f"{start:%Y%m%d}", endDd=until.replace("-", ""))
+        vals = {r["TRD_DD"].replace("/", "-"): num(r["CLSPRC_IDX"].replace(",", "")) for r in j.get("output", [])}
+        out.append({d: v for d, v in vals.items() if v > 0})
+    if not out[0] or out[0].keys() != out[1].keys():
+        raise RuntimeError("KRX 지수 응답이 비어 있거나 두 시장의 날짜가 다릅니다.")
+    return out
+
+
+KRX_COLS = {"ISU_SRT_CD": "Code", "ISU_ABBRV": "Name", "MKT_ID": "MarketId", "SECT_TP_NM": "Dept", "TDD_CLSPRC": "Close",
+            "CMPPREVDD_PRC": "Changes", "FLUC_RT": "ChagesRatio", "TDD_OPNPRC": "Open", "ACC_TRDVOL": "Volume",
+            "ACC_TRDVAL": "Amount", "MKTCAP": "Marcap"}
+
+
+def final_path(day):
+    return os.path.join(CACHE, day + ".final.csv")
+
+
+def krx_day(day):
+    """KRX에서 받은 그날의 확정 시세를 저장한다."""
+    j = krx("MDCSTAT01501", mktId="ALL", trdDd=day.replace("-", ""))
+    out = [{new: (r.get(old) or "").replace(",", "") if new not in ("Name", "Dept") else r.get(old) or ""
+            for old, new in KRX_COLS.items()} for r in j.get("OutBlock_1", [])]
+    if sum(num(r["Close"]) > 0 for r in out) < 1000:
+        raise RuntimeError(f"KRX의 {day} 종목 시세가 비어 있습니다.")
+    with open(final_path(day) + ".tmp", "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, list(KRX_COLS.values()))
+        w.writeheader()
+        w.writerows(out)
+    os.replace(final_path(day) + ".tmp", final_path(day))
+
+
+def confirm_close(now, src, kospi, kosdaq):
+    """마감 시세를 확정한다. 어느 날까지 확정됐는지와 KRX에서 직접 받은 날을 돌려준다."""
+    target = last_close_weekday(now)
+    if src and src >= moment(target, SOURCE_READY):
+        return target, None
+    try:
+        a, b = krx_indexes(target)
+        day = max(a)  # target이 휴장일이면 그 직전 거래일
+        direct = None
+        if not (src and src >= moment(day, SOURCE_READY)):
+            if not os.path.exists(final_path(day)):
+                krx_day(day)
+            direct = day
+        kospi.update(a)
+        kosdaq.update(b)
+        return target, direct
+    except (OSError, RuntimeError, KeyError, ValueError) as e:
+        print(f"KRX 직접 조회 실패: {e}", file=sys.stderr)
+        return "", None
 
 
 def load_day(day, next_day):
     """거래일 시세. 그날 파일이 없으면 다음 거래일 전의 휴장일 파일(직전 거래일 값)을 쓴다."""
+    if os.path.exists(final_path(day)):
+        with open(final_path(day), encoding="utf-8") as f:
+            return rows(f.read())
     cached = os.path.join(CACHE, day + ".csv")
     if is_final(cached, day):
         with open(cached, encoding="utf-8") as f:
@@ -161,9 +260,16 @@ def adjust(points, loose=frozenset()):
 
 def build():
     os.makedirs(CACHE, exist_ok=True)
-    today = dt.datetime.now(KST).date()
+    global BASE
+    now = dt.datetime.now(KST)
+    today = now.date()
+    src, ref = source_commit()
+    BASE = RAW.format(ref)  # 한 번의 갱신은 같은 시점의 파일만 사용
+    if os.environ.get("FORCE_KRX") == "1":
+        src = None
     years = [today.year - 1, today.year]
     kospi, kosdaq = load_index("ks11", years), load_index("kq11", years)
+    settled, direct = confirm_close(now, src, kospi, kosdaq)
     days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
     if not days:
         raise RuntimeError("지수 데이터를 받지 못했습니다.")
@@ -218,15 +324,11 @@ def build():
     if len(stocks) < 1000:
         raise RuntimeError(f"종목 수가 비정상적으로 적습니다: {len(stocks)}")
 
-    now = dt.datetime.now(KST)
-    src = source_time()
-    # 마감(15:30) 시세가 반영되기 전에 수집된 값이면 장중 잠정치로 표시
-    asof = src or now
-    provisional = days[-1] == str(asof.date()) and (src is None or (src.hour, src.minute) < (15, 50))
+    provisional = not (days[-1] <= settled or (src and src >= moment(days[-1], SOURCE_READY)))
     data = {
         "updated": now.strftime("%Y-%m-%d %H:%M"),
         "source_time": src.strftime("%Y-%m-%d %H:%M") if src else None,
-        "provisional": provisional,
+        "provisional": provisional, "settled": settled, "direct": direct,
         "dates": days, "missing": missing, "partial": sorted(partial), "restored": restored,
         "kospi": [kospi[d] for d in days], "kosdaq": [kosdaq[d] for d in days],
         "industries": list(industries), "stocks": stocks,
@@ -235,7 +337,7 @@ def build():
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(OUT + ".tmp", OUT)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
-        json.dump({"updated": data["updated"]}, f)
+        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1]}, f)
     return data
 
 
@@ -245,4 +347,5 @@ if __name__ == "__main__":
     except Exception as e:
         sys.exit(f"갱신 실패: {e}")
     print(f"완료: {len(d['stocks'])}종목, {d['dates'][0]} ~ {d['dates'][-1]} ({len(d['dates'])}거래일)"
+          + (", 장중 잠정치" if d["provisional"] else ", 종가 확정") + (f" (KRX 직접 조회 {d['direct']})" if d["direct"] else "")
           + (f", 누락일 {d['missing']}" if d["missing"] else ""))

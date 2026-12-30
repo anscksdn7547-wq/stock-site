@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      krx:
+        description: "종가를 원본 자료 대신 KRX에서 직접 받기"
+        type: boolean
+        default: false
   schedule:
     # 평일 한국시간 09:07 ~ 18:47, 20분 간격 (cron은 UTC)
     - cron: "7,27,47 0-9 * * 1-5"
@@ -31,13 +36,15 @@ jobs:
           python-version: "3.13"
       - id: day
         run: echo "d=$(date -u +%F)" >> "$GITHUB_OUTPUT"
-      # 확정된 과거 시세는 하루 한 번 저장해 두고 다시 받지 않는다
+      # 확정된 과거 시세는 저장해 두고 다시 받지 않는다
       - uses: actions/cache@v6
         with:
           path: cache
-          key: krx-${{ steps.day.outputs.d }}
+          key: krx-${{ steps.day.outputs.d }}-${{ github.run_id }}
           restore-keys: krx-
       - run: python3 update_data.py
+        env:
+          FORCE_KRX: ${{ inputs.krx && '1' || '0' }}
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
