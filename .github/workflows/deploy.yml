@@ -14,7 +14,7 @@ on:
     - cron: "7,27,47 0-9 * * 1-5"
 
 permissions:
-  contents: read
+  contents: write  # records 브랜치에 후보 기록을 남긴다
   pages: write
   id-token: write
 
@@ -31,6 +31,10 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: records
+          path: record
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -45,6 +49,14 @@ jobs:
       - run: python3 update_data.py
         env:
           FORCE_KRX: ${{ inputs.krx && '1' || '0' }}
+      # 새로 뽑은 후보와 성적을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 남긴다
+      - continue-on-error: true
+        working-directory: record
+        run: |
+          git add record.json
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "후보 기록 $(date -u +%F)"
+          git push -q origin HEAD:records
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

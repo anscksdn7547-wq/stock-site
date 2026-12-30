@@ -3,4 +3,6 @@ __pycache__/
 *.zip
 site/data.json
 site/version.json
+site/picks.json
+record/
 site/*.tmp
