@@ -312,7 +312,8 @@ def build():
             | (4 if code[-1] != "0" else 0)            # 우선주
             | (8 if vol == 0 and num(r["Open"]) == 0 else 0)  # 거래정지(당일 거래 없음)
         )
-        ind = info.get("Industry") or "미분류"
+        # 우선주는 업종 정보가 없어 보통주(끝자리 0)의 업종을 따른다
+        ind = info.get("Industry") or desc.get(code[:5] + "0", {}).get("Industry") or "미분류"
         stocks.append([
             code, name, 0 if r["MarketId"] == "STK" else 1,
             industries.setdefault(ind, len(industries)), flags,
