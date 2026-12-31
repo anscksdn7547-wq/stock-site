@@ -24,6 +24,17 @@ python3 server.py
 `.github/workflows/close.yml`이 장 마감 시세와 그날의 후보가 사이트에 반영됐는지 확인하고, 안 됐으면 배포를 다시 시킵니다.
 원본 자료가 늦거나 그날의 지수·종목 시세가 빠져 있으면 `update_data.py`가 한국거래소(data.krx.co.kr)에서 직접 받습니다.
 
+### 텔레그램 알림 (선택)
+
+장이 끝나고 후보가 새로 계산되면 `notify.py`가 후보 목록과 바뀐 내용을 텔레그램으로 보냅니다. GitHub 서버에서 보내므로 컴퓨터가 꺼져 있어도 됩니다. 갱신이 늦어 밤 11시~아침 7시에 보내게 되면 소리 없이 도착합니다.
+
+1. 텔레그램에서 @BotFather에게 `/newbot`을 보내 봇을 만들고 토큰을 받습니다.
+2. 만든 봇을 열어 "시작"을 누릅니다.
+3. 저장소의 Settings → Secrets and variables → Actions에서 `TELEGRAM_TOKEN`이라는 이름으로 토큰을 저장합니다.
+4. 하루 안에 Actions → "시세 갱신과 배포" → Run workflow를 한 번 실행하면 연결되고 첫 메시지가 옵니다.
+
+받는 사람의 대화 번호와 마지막으로 보낸 날은 `records` 브랜치의 `telegram.json`에 남습니다. 대화 번호는 토큰 없이는 알아볼 수 없게 가려 둡니다.
+
 ## 구성
 
 - `update_data.py` 시세 수집·정리 → `site/data.json`
@@ -34,6 +45,7 @@ python3 server.py
   - `seed.json.gz` 1년치 신호를 이어서 계산하기 위한 최근 290거래일 시세
   - `start.json` 기록의 출발점과 편입 명단(2026-12-30)
 - `research/backtest.py` 위험 신호의 과거 성적 → `research/history.json`
+- `notify.py` 후보 목록과 바뀐 내용을 텔레그램으로 보내기
 - `server.py` 사이트 실행 + 자동 갱신
 - `site/index.html` 화면 전체
 

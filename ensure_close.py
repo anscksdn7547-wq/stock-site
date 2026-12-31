@@ -39,7 +39,7 @@ def settled():
 def main():
     now = dt.datetime.now(u.KST)
     ready = dt.datetime.combine(now.date(), u.KRX_READY, u.KST) + dt.timedelta(minutes=2)
-    if now.weekday() < 5 and dt.time(12) <= now.time() < ready.time():
+    if now.weekday() < 5 and dt.time(11) <= now.time() < ready.time():
         log(f"장 마감을 기다립니다 ({ready:%H:%M}까지)")
         time.sleep((ready - now).total_seconds())
     target = u.last_close_weekday(dt.datetime.now(u.KST))

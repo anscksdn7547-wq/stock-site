@@ -9,6 +9,10 @@ on:
         description: "종가를 원본 자료 대신 KRX에서 직접 받기"
         type: boolean
         default: false
+      resend:
+        description: "텔레그램으로 마지막 후보를 다시 보내기"
+        type: boolean
+        default: false
   schedule:
     # 평일 한국시간 09:07 ~ 18:47, 20분 간격 (cron은 UTC)
     - cron: "7,27,47 0-9 * * 1-5"
@@ -63,3 +67,16 @@ jobs:
           path: site
       - id: deploy
         uses: actions/deploy-pages@v5
+      # 후보가 새로 계산된 날에 한 번 텔레그램으로 보내고, 보낸 날을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 보낸다
+      - continue-on-error: true
+        run: |
+          python3 notify.py
+          cd record
+          git add --all telegram.json 2>/dev/null || exit 0
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "알림 기록 $(date -u +%F)"
+          git push -q origin HEAD:records
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          RESEND: ${{ inputs.resend && '1' || '0' }}
+          SITE: ${{ steps.deploy.outputs.page_url }}
