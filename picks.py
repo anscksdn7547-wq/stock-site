@@ -1,17 +1,19 @@
-"""후보 찾기: 코스피200·코스닥150 안에서 매일 새로 계산하는 추천 목록. 공식을 만들고 검증한 과정은 research/daily.py
+"""후보 찾기: 코스피200·코스닥150에서 날마다 다섯 종목씩 고른다. 공식을 만들고 검증한 과정은 research/daily.py
 
-- 신호 57가지를 편입 종목 안의 순위(0~250)로 바꾸고, 과거에서 배운 결정 나무 24묶음의 점수에 1년 추세 점수를 절반 비중으로 더한다
-- 총점 10위 안에 들면 다음 거래일 시가부터 추천, 30위 밖으로 밀리면 다음 거래일 시가에 추천 종료. 비중은 똑같이 나눈다
-- 코스피200은 시가총액 1·2위를 지수 비중만큼(한 종목 최대 10%) 늘 함께 담고 순위에서는 뺀다
+- 신호 89가지를 편입 종목 안의 순위(0~250)로 바꾸고, 과거에서 배운 결정 나무 16묶음의 점수에 1년 추세 점수를 절반 비중으로 더한다
+- 이미 담고 있는 종목에는 가산점을 더해 순위를 매긴다. 1~5위에 들면 다음 거래일 시가에 사고, 6위 아래로 밀리면 다음 거래일 시가에 판다
+- 다섯 종목을 같은 금액으로 시작하고, 판 돈으로 새 종목을 산다
 - 장이 끝나고 종가가 확정될 때마다 다시 계산한다. 갱신을 거른 날이 있으면 빠진 날부터 차례로 계산한다
-- record/record.json: 날마다 들어오고 나간 종목과 성적 (records 브랜치). 한 번 남긴 날은 고치지 않는다
+- record/record.json: 날마다 사고판 종목과 성적 (records 브랜치). 한 번 남긴 날은 고치지 않는다
 - site/picks.json: 화면에 보여줄 요약
 공식의 숫자는 research/model.json 에 있다. 여기서 계산 방법을 바꾸면 research/daily.json 의 과거 성적과 맞지 않게 된다.
 """
 import bisect
 import gzip
 import json
+import heapq
 import math
+import operator
 import os
 import statistics as st
 import sys
@@ -22,6 +24,9 @@ RECORD = os.path.join(HERE, "record", "record.json")
 RESEARCH = os.path.join(HERE, "research")
 OUT = os.path.join(HERE, "site", "picks.json")
 SEG = {"k200": (0, 200), "q150": (1, 150)}  # 시장, 편입 수
+VER = 5  # 기록의 방식 번호. 방식이 바뀌면 예전 기록은 old에 보관하고 새로 센다
+SPAN = ((1, 0), (5, 0), (20, 0), (60, 0), (120, 20))  # 비슷한 종목과 비교하는 기간
+dot = getattr(math, "sumprod", None) or (lambda a, b: sum(map(operator.mul, a, b)))
 
 
 def num(s):
@@ -177,7 +182,7 @@ class Bars:
 
 
 def signals(s, ix, t):
-    """t일 종가까지로 계산한 신호 57가지. research/daily.py의 signals()와 같은 계산이다"""
+    """t일 종가까지로 계산한 신호 79가지. research/daily.py의 signals()와 같은 계산이다"""
     F, r, x, A, M, f = s["F"], s["r"], s["x"], s["A"], s["M"], {}
 
     def mean_of(v, w):  # 값이 80% 이상 있어야 한다
@@ -193,14 +198,16 @@ def signals(s, ix, t):
     div = lambda a, b: None if a is None or not b else a / b
     back = lambda a, k: a[t - k] if t >= k else None
 
-    def high(a, w):
+    def far(a, w, best):
         v = [q for q in win(a, w) if q is not None]
-        return max(v) if len(v) >= int(w * .8) else None
-    for a, z in ((250, 20), (120, 20), (250, 0), (120, 0), (60, 0), (20, 0), (5, 0)):
+        return best(v) if len(v) >= int(w * .8) else None
+    for a, z in ((250, 20), (120, 20), (250, 0), (120, 0), (60, 0), (20, 0), (10, 0), (5, 0), (3, 0), (2, 0), (1, 0)):
         q = div(back(F, z), back(F, a))
         f[f"m{a}_{z}"] = q and q - 1
-    for w in (250, 120, 60):
-        f[f"hi{w}"] = div(F[t], high(F, w))
+    for w in (250, 120, 60, 20):
+        f[f"hi{w}"] = div(F[t], far(F, w, max))
+    for w in (60, 20, 10):
+        f[f"lo{w}"] = div(F[t], far(F, w, min))
     for k, a, z in (("mad", 20, 200), ("mad2", 60, 250)):
         q = div(mean(F, a), mean(F, z))
         f[k] = q and q - 1
@@ -229,12 +236,16 @@ def signals(s, ix, t):
     mi, m = sum(mk) / 250, mean(r, 250)
     if m is not None:
         f["beta250"] = (mean_of([None if a is None else a * i for a, i in zip(v, mk)], 250) - m * mi) / (sum(i * i for i in mk) / 250 - mi * mi)
-    f["rng20"] = mean_of([(h - l) / p if h and l else None for h, l, p in zip(win(s["H"], 20), win(s["L"], 20), win(F, 20))], 20)
+    rng = [(h - l) / p if h and l else None for h, l, p in zip(win(s["H"], 60), win(s["L"], 60), win(F, 60))]
+    f["rng20"], f["rng5"] = mean_of(rng[-20:], 20), div(mean_of(rng[-5:], 5), mean_of(rng, 60))
+    f["z1"], f["z5"], f["vs5"] = div(r[t], f["vol60"]), div(f["m5_0"], f["vol60"]), div(std(r, 5), f["vol60"])
+    q = div(back(F, 5), back(F, 20))
+    f["acc"] = None if q is None or f["m5_0"] is None else f["m5_0"] - (q - 1) / 3
     a20, a60, a250 = mean(A, 20), mean(A, 60), mean(A, 250)
     f["amt20"], f["turn20"], f["turn60"], f["turn250"] = a20, div(a20, M[t]), div(a60, M[t]), div(a250, M[t])
-    f["dturn"], f["dturn5"] = div(a20, a250), div(mean(A, 5), a60)
+    f["dturn"], f["dturn5"], f["av1"], f["av5"] = div(a20, a250), div(mean(A, 5), a60), div(A[t], a20), div(mean(A, 5), a20)
     f["illq"] = mean_of([None if a is None or b is None else abs(a) / max(b, 1e6) for a, b in zip(win(r, 60), win(A, 60))], 60)
-    for w in (20, 60):
+    for w in (5, 20, 60):
         up = mean_of([None if b is None else b if a and a > 0 else 0 for a, b in zip(win(r, w), win(A, w))], w)
         f[f"updn{w}"] = div(up, mean(A, w))
     la, v = [], win(r, 60)
@@ -249,11 +260,43 @@ def signals(s, ix, t):
     for w in (120, 250):
         a, b = div(M[t], back(M, w)), div(F[t], back(F, w))
         f[f"iss{w}"] = round(math.log(a) - math.log(b), 4) if a and b else None
-    for w in (20, 60, 120, 250):
+    for w in (5, 20, 60, 120, 250):
         f[f"on{w}"], f[f"in{w}"] = mean(s["on"], w), mean(s["it"], w)
-    f["clv20"], f["clv60"] = mean(s["clv"], 20), mean(s["clv"], 60)
+    for w in (5, 20, 60):
+        f[f"clv{w}"] = mean(s["clv"], w)
+    f["on1"], f["in1"], f["clv1"] = (None if q is None else round(q, 6) for q in (s["on"][t], s["it"][t], s["clv"][t]))
     f["gap_ex"] = div(std(s["on"], 60), std(s["it"], 60))
     return f
+
+
+def near(S, t):
+    """비슷한 종목과의 비교 {종목: 신호 10가지}. 지수를 뺀 하루 수익률이 최근 250일 동안 가장 비슷하게 움직인 10종목(두 시장의 편입 종목 가운데)을
+    찾아, 그 종목들의 평균 상승률(n)과 그것보다 더 오른 정도(d)를 잰다. research/daily.py의 near()와 같은 계산이다"""
+    Z, up = {}, {}
+    for c, s in S.items():
+        x = s["x"][max(0, t - 249):t + 1]
+        if s["has"][t] and len(x) == 250 and sum(q is not None for q in x) >= 200:
+            x = [max(-.3, min(.3, q or 0)) for q in x]
+            m = sum(x) / 250
+            x = [q - m for q in x]
+            k = math.sqrt(dot(x, x)) + 1e-12
+            Z[c] = [q / k for q in x]
+            up[c] = [s["F"][t - z] / s["F"][t - a] - 1 if s["F"][t - z] and s["F"][t - a] else None for a, z in SPAN]
+    if len(Z) < 60:
+        return {}
+    names, like, out = list(Z), {c: [] for c in Z}, {}
+    for i, c in enumerate(names):
+        for d in names[:i]:
+            q = dot(Z[c], Z[d])
+            like[c].append((q, d))
+            like[d].append((q, c))
+    for c in names:
+        peer, out[c] = [d for _, d in heapq.nlargest(10, like[c])], {}
+        for k, (a, z) in enumerate(SPAN):
+            v = [up[d][k] for d in peer if up[d][k] is not None]
+            n = sum(v) / len(v) if v else None
+            out[c][f"n{a}_{z}"], out[c][f"d{a}_{z}"] = n, None if n is None or up[c][k] is None else up[c][k] - n
+    return out
 
 
 def place(vals):
@@ -303,11 +346,12 @@ def score(X, model):
     theme = [[names.index(k) for k in v] for v in model["themes"].values()]
     why = [[sum(p[k] for k in t) for t in theme] for p in part]
     mid = [sum(v) / n for v in zip(*why)]
-    return [a + model["trend_w"] * b for a, b in zip(learned, T)], [[a - b for a, b in zip(v, mid)] for v in why]
+    total, sd = even([a + model["trend_w"] * b for a, b in zip(learned, T)])  # 총점도 평균 0, 표준편차 1로 (가산점의 단위)
+    return total, [[(a - b) / sd for a, b in zip(v, mid)] for v in why]
 
 
 class Fund:
-    """한 지수의 추천 목록. b: 기록에 남는 상태 {v: {종목: 금액}, cash, k, nav, at: {종목: 추천 시작}, ...}"""
+    """한 지수의 다섯 종목. b: 기록에 남는 상태 {v: {종목: 금액}, cash, in, out, nav, at: {종목: 산 날과 그 뒤 등락}, ...}"""
 
     def __init__(self, seg, bars, model):
         self.seg, self.m, self.bars, self.model = seg, SEG[seg][0], bars, model
@@ -316,22 +360,19 @@ class Fund:
         """편입 종목 대부분의 시세가 들어왔는지"""
         return sum(bool(self.bars.stock(c, self.m)["V"][t]) for c in members) >= len(members) * .8
 
-    def rank(self, t, members, row):
-        """t일 순위 [(종목, 총점, 주제별 점수)]와 늘 담는 초대형 종목 {종목: 비중}"""
+    def rank(self, t, members, row, peer):
+        """t일 순위 [(종목, 총점, 주제별 점수)]. 가산점을 더하기 전이다"""
         S = {c: self.bars.stock(c, self.m) for c in sorted(members)}
-        cap = {c: s["M"][t] for c, s in S.items() if s["M"][t]}
-        ok = [c for c in cap if S[c]["V"][t] and c in row and not caution(row[c]) and sum(S[c]["has"][:t + 1]) >= 120]
-        f = [signals(S[c], self.bars.ix[self.m], t) for c in ok]
+        ok = [c for c, s in S.items() if s["M"][t] and s["V"][t] and c in row and not caution(row[c]) and sum(s["has"][:t + 1]) >= 120]
+        f = [signals(S[c], self.bars.ix[self.m], t) | peer.get(c, {}) for c in ok]
         X = list(zip(*(place([q.get(k) for q in f]) for k in self.model["names"])))
         total, why = score(X, self.model)
-        core = {c: min(cap[c] / sum(cap.values()), self.model["cap"]) for c in sorted(cap, key=lambda c: -cap[c])[:self.model["core"][self.seg]]}
-        o = sorted((i for i in range(len(ok)) if ok[i] not in core), key=lambda i: -total[i])
-        return [(ok[i], total[i], why[i]) for i in o], core
+        return [(ok[i], total[i], why[i]) for i in range(len(ok))]
 
     def move(self, b, t, whole):
-        """어제 정한 대로 t일 시가에 바꾸고 t일 종가로 평가한다. 시세가 온전하지 않은 날은 바꾸지 않고 다음 날로 미룬다"""
-        q = {c: self.bars.stock(c, self.m) for c in {*b["v"], *b["in"], *b["core"]}}
-        old, v, half = sum(b["v"].values()) + b["cash"], b["v"], self.model["cost"] / 2
+        """어제 정한 대로 t일 시가에 사고팔고 t일 종가로 평가한다. 시세가 온전하지 않은 날은 바꾸지 않고 다음 날로 미룬다"""
+        q = {c: self.bars.stock(c, self.m) for c in {*b["v"], *b["in"]}}
+        old, v, half, held = sum(b["v"].values()) + b["cash"], b["v"], self.model["cost"] / 2, bool(b["v"])
         if whole:
             def can(c, up):  # 상한가 잠김이면 못 사고 하한가 잠김이면 못 판다. 열흘 동안 시세가 없으면(상장폐지·합병) 마지막 가격에 정리한다
                 s = q[c]
@@ -344,39 +385,22 @@ class Fund:
                 b["cash"] += v.pop(c) * (1 - half)
                 a = b["at"].pop(c)
                 b["done"].append({"c": c, "d": a["d"], "x": self.bars.days[t], "r": round((a["g"] - 1 - 2 * half) * 100, 2), "i": round((a["h"] - 1) * 100, 2)})
-            new = [c for c in b["in"] if c not in v and can(c, 1)]
-            free, V, n = [c for c in v if can(c, 0) and can(c, 1)], sum(v.values()) + b["cash"], len(v) + len(new)
-            have = sum(v[c] for c in free)
-            if n and b["k"] % self.model["even"] == 0:  # 모두 같은 비중으로
-                if free or new:
-                    g = (b["cash"] + have) / (len(free) + len(new))
-                    d = sum(abs(v[c] - g) for c in free) + g * len(new)
-                    v |= {c: g * (1 - d * half / (b["cash"] + have)) for c in (*free, *new)}
-                    b["cash"] = 0
-            elif n:
-                g = V / n
-                if g * len(new) > b["cash"] and have > 0:  # 새 종목 살 돈이 모자라면 가진 종목을 조금씩 판다
-                    x = min(g * len(new) - b["cash"], have * .9)
-                    v |= {c: v[c] * (1 - x / have) for c in free}
-                    b["cash"] += x * (1 - half)
-                    have -= x
-                if new:
-                    g = min(b["cash"] / len(new), g)
-                    v |= {c: g * (1 - half) for c in new}
-                    b["cash"] -= g * len(new)
-                if b["cash"] > 1e-9 and have > 0:  # 남으면 가진 종목에 나눠 산다
-                    v |= {c: v[c] * (1 + b["cash"] / have * (1 - half)) for c in free}
-                    b["cash"] = 0
-            b["at"] |= {c: {"d": self.bars.days[t], "g": 1, "h": 1} for c in new}
+            room = self.model["n"] - len(v)
+            new = [c for c in b["in"] if can(c, 1)][:max(room, 0)]
+            g = b["cash"] / max(room, 1)  # 남은 돈을 빈 자리에 똑같이 나눈다
+            for c in new:
+                v[c] = g * (1 - half)
+                b["cash"] -= g
+                b["at"][c] = {"d": self.bars.days[t], "g": 1, "h": 1}
+            if abs(b["cash"]) < 1e-9:
+                b["cash"] = 0
             self.drift(b, q, t, "rest")
-            b["k"] += 1
             b["in"], b["out"] = [], []
         else:
             self.drift(b, q, t, "day")
-        w = sum(b["core"].values())
-        r = sum(w_ * (q[c]["F"][t] / q[c]["F"][t - 1] - 1) for c, w_ in b["core"].items())
         _, nav, ix = b["nav"][-1]
-        b["nav"].append([self.bars.days[t], round(nav * (1 + r + (1 - w) * ((sum(v.values()) + b["cash"]) / old - 1)), 4), round(ix * self.bars.bench(self.m, t, "day"), 4)])
+        grow = self.bars.bench(self.m, t, "day" if held else "rest") if v else 1  # 처음 사는 날은 지수도 시가부터 센다
+        b["nav"].append([self.bars.days[t], round(nav * (sum(v.values()) + b["cash"]) / old, 4), round(ix * grow, 4)])
 
     def drift(self, b, q, t, part):
         """open 전날 종가→시가, rest 시가→종가, day 전날 종가→종가만큼 평가 금액을 바꾼다"""
@@ -387,19 +411,17 @@ class Fund:
             b["at"][c]["g"] *= k
             b["at"][c]["h"] *= self.bars.bench(self.m, t, part)
 
-    def decide(self, b, t, members, row, was):
-        """t일 종가로 순위를 다시 매겨 내일 시가에 넣고 뺄 종목을 정한다. 화면에 보여줄 내용을 돌려준다. was: 하루 전 순위표"""
-        o, b["core"] = self.rank(t, members, row)
-        at = {c: i + 1 for i, (c, _, _) in enumerate(o)}
-        b["in"] = [c for c, _, _ in o[:self.model["in"]] if c not in b["v"]]
-        b["out"] = sorted(c for c in b["v"] if at.get(c, 10 ** 6) > self.model["out"])
-        b["log"].append({"d": self.bars.days[t], "in": b["in"], "out": b["out"], "n": len(b["v"]) + len(b["in"]) - len(b["out"]), "top": [c for c, _, _ in o[:3]]})
-        n, w = b["log"][-1]["n"], 1 - sum(b["core"].values())
-        now = {"n": len(o), "core": {c: round(v * 100, 2) for c, v in b["core"].items()}, "each": round(w / n * 100, 2) if n else 0,
-               "in": b["in"], "out": b["out"], "at": {},
-               "all": {c: [i + 1, was.get(c, [None])[0], round(s, 2), *(round(v, 2) for v in why)] for i, (c, s, why) in enumerate(o)}}
-        for c, a in b["at"].items():  # 추천을 시작한 날, 그 뒤의 등락률(종목, 지수)
-            now["at"][c] = [a["d"], round((a["g"] - 1) * 100, 2), round((a["h"] - 1) * 100, 2)]
+    def decide(self, b, t, members, row, was, peer):
+        """t일 종가로 순위를 다시 매겨 내일 시가에 사고팔 종목을 정한다. 화면에 보여줄 내용을 돌려준다. was: 하루 전 순위표"""
+        n, plus = self.model["n"], self.model["bonus"]
+        o = sorted(self.rank(t, members, row, peer), key=lambda x: -x[1] - (plus if x[0] in b["v"] else 0))
+        top = [c for c, _, _ in o[:n]]
+        b["in"], b["out"] = [c for c in top if c not in b["v"]], sorted(c for c in b["v"] if c not in top)
+        b["log"].append({"d": self.bars.days[t], "in": b["in"], "out": b["out"], "top": top})
+        worth, now = sum(b["v"].values()) + b["cash"], {"n": len(o), "in": b["in"], "out": b["out"], "at": {}}
+        now["all"] = {c: [i + 1, was.get(c, [None])[0], round(s, 2), *(round(v, 2) for v in why)] for i, (c, s, why) in enumerate(o)}
+        for c, a in b["at"].items():  # 산 날, 그 뒤의 등락률(종목, 지수), 지금 비중
+            now["at"][c] = [a["d"], round((a["g"] - 1) * 100, 2), round((a["h"] - 1) * 100, 2), round(100 * b["v"][c] / worth, 1)]
         return now
 
 
@@ -418,11 +440,10 @@ def review(rec, mk, t):
 
 
 def begin(start, old):
-    """새 기록. 공식을 확정하기 전 한 달의 목록은 같은 공식으로 거슬러 계산한다. start.json의 hold: 그 첫날에 담고 있던 종목"""
+    """새 기록. start.json의 d일 종가로 처음 순위를 매기고, 다음 거래일 시가에 1~5위를 처음 산다"""
     d = start["d"]
-    seg = {k: {"v": {c: 100 / len(h) for c in h}, "cash": 0, "k": 1, "core": {}, "in": [], "out": [], "nav": [[d, 100, 100]],
-               "at": {c: {"d": d, "g": 1, "h": 1} for c in h}, "log": [], "done": []} for k, h in start["hold"].items()}
-    return {"v": 4, "live": start["live"], "from": start["from"], "members": start["members"], "last": None, "seg": seg, "old": old}
+    seg = {k: {"v": {}, "cash": 100, "in": [], "out": [], "nav": [[d, 100, 100]], "at": {}, "log": [], "done": []} for k in SEG}
+    return {"v": VER, "live": d, "from": d, "members": start["members"], "last": None, "seg": seg, "old": old}
 
 
 def complete(rec, d, bars, model):
@@ -440,18 +461,16 @@ def step(rec, d, data, daily, bars, mk, model):
             f.move(rec["seg"][k], t, whole)
     if whole:
         review(rec, mk, i)
-        if d == rec["live"]:  # 실제 기록은 여기서 시작한다. 거슬러 계산한 성적은 지우고 이날 종가부터 다시 센다
-            for b in rec["seg"].values():
-                b |= {"nav": [[d, 100, 100]], "at": {c: {"d": d, "g": 1, "h": 1} for c in b["at"]}, "done": []}
         row, was = next(daily[j] for j in range(i, -1, -1) if daily[j]), rec.get("now", {})
-        rec["now"] = {"d": d} | {k: f.decide(rec["seg"][k], t, rec["members"][k], row, was.get(k, {}).get("all", {})) for k, f in fund.items()}
+        peer = near({c: bars.stock(c, m) for k, (m, _) in SEG.items() for c in sorted(rec["members"][k])}, t)
+        rec["now"] = {"d": d} | {k: f.decide(rec["seg"][k], t, rec["members"][k], row, was.get(k, {}).get("all", {}), peer) for k, f in fund.items()}
     rec["last"] = d
 
 
 def advance(rec, data, daily, index, model):
     """아직 반영하지 않은 거래일을 차례로 계산한 기록을 돌려준다"""
     start = read(os.path.join(RESEARCH, "start.json"))
-    if rec.get("v") != 4:  # 예전 방식으로 남긴 기록은 그대로 보관
+    if rec.get("v") != VER:  # 예전 방식으로 남긴 기록은 그대로 보관
         rec = begin(start, {k: v for k, v in rec.items() if k != "now"})
     todo = [d for d in data["dates"] if d > (rec["last"] or "") and d >= start["d"]]
     if todo:
@@ -474,12 +493,12 @@ def update(data, daily, index=None):
         except Exception as e:  # 하루치를 못 해도 앞서 계산한 후보는 계속 보여주고, 다음 갱신 때 다시 한다
             print(f"::warning::후보 계산을 다음 갱신으로 미룹니다: {type(e).__name__} {e}", file=sys.stderr)
             rec = load()
-    if rec.get("v") != 4:
+    if rec.get("v") != VER:
         return None
     if rec != load():
         write(RECORD, rec, separators=(",", ":"))
-    seg = {k: {"log": b["log"][-60:], "nav": b["nav"], "done": b["done"][-200:]} for k, b in rec["seg"].items()}
-    write(OUT, {"v": 4, "now": rec["now"], "live": rec["live"], "since": rec["from"], "members": rec["members"], "seg": seg, "themes": list(model["themes"]),
-                "in": model["in"], "out": model["out"], "study": read(os.path.join(RESEARCH, "daily.json")),
+    seg = {k: {"log": b["log"][-60:], "nav": b["nav"], "done": b["done"][-300:]} for k, b in rec["seg"].items()}
+    write(OUT, {"v": VER, "now": rec["now"], "live": rec["live"], "since": rec["from"], "members": rec["members"], "seg": seg, "themes": list(model["themes"]),
+                "n": model["n"], "bonus": model["bonus"], "study": read(os.path.join(RESEARCH, "daily.json")),
                 "risk": read(os.path.join(RESEARCH, "history.json"))["methods"]["risk"]}, separators=(",", ":"))
     return rec["now"]["d"]

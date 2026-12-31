@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""그날의 추천 후보와 바뀐 내용을 텔레그램으로 보낸다 (GitHub Actions에서 배포한 뒤 실행, 추가 설치 불필요)
+"""다음 거래일 아침에 살 종목과 팔 종목, 1~5위를 텔레그램으로 보낸다 (GitHub Actions에서 배포한 뒤 실행, 추가 설치 불필요)
 
 - 저장소 비밀값 TELEGRAM_TOKEN에 봇 토큰을 넣으면 켜진다. 없으면 아무것도 하지 않는다
 - 받는 사람은 봇에게 말을 건 사람이다. 저장소가 공개라서 대화 번호는 토큰으로 가려서 record/telegram.json에 적어 둔다
-- 같은 날의 후보는 한 번만 보낸다. 보내지 못하면 다음 갱신 때 다시 보내고, 그 사이 거른 날이 있으면 바뀐 내용을 함께 적는다
+- 같은 날의 내용은 한 번만 보낸다. 보내지 못하면 다음 갱신 때 다시 보내고, 그 사이 거른 날이 있으면 바뀐 내용을 함께 적는다
 """
 import datetime as dt
 import hmac
@@ -95,53 +95,64 @@ def md(d):
     return f"{int(d[5:7])}/{int(d[8:])}"
 
 
+def newyear(day):
+    """다음 거래일이 새해 첫 거래일인지. 거래소는 그해의 마지막 평일에 쉰다"""
+    day = dt.date.fromisoformat(day)
+    end, day = dt.date(day.year, 12, 31), day + dt.timedelta(1)
+    while end.weekday() > 4:
+        end -= dt.timedelta(1)
+    while day.weekday() > 4:
+        day += dt.timedelta(1)
+    return day >= end
+
+
 def message(picks, data, sent="", site="", hello=""):
     """텔레그램에 보낼 글(HTML)의 목록. 보통 한 통이고, 한 통에 담기 어려우면 시장별로 나눈다. sent: 마지막으로 보낸 날"""
-    now, day = picks["now"], picks["now"]["d"]
-    names = {s[0]: s[1] for s in data["stocks"]}
+    now, day, n = picks["now"], picks["now"]["d"], picks["n"]
+    names, t = {s[0]: s[1] for s in data["stocks"]}, data["dates"].index(day)
+    close = {s[0]: s[14][t] for s in data["stocks"]}
 
     def name(c):
         return html.escape(names.get(c, c), quote=False)
 
-    def change(e):
-        return " / ".join(f"{w} " + ", ".join(f"<b>{name(c)}</b>" for c in cs) for w, cs in (("새로", e["in"]), ("빠짐", e["out"])) if cs) \
-            or "들어오고 빠진 종목 없음"
+    def todo(e):
+        return " / ".join(f"{w} " + ", ".join(f"<b>{name(c)}</b>" for c in cs) for w, cs in (("매수", e["in"]), ("매도", e["out"])) if cs) or "사고팔 종목 없음"
+    first = not any(now[k]["at"] for k, _ in SEG)  # 아직 하나도 사지 않았을 때
     top = [hello, ""] if hello else []
-    top.append(f"<b>{md(day)}({'월화수목금토일'[dt.date.fromisoformat(day).weekday()]}) 종가 기준 추천 후보</b>")
+    top.append(f"<b>{md(day)}({'월화수목금토일'[dt.date.fromisoformat(day).weekday()]}) 종가 기준, 다음 거래일 아침에 할 일</b>")
+    if first:
+        top.append(f"처음 사는 날입니다. 시장마다 1~{n}위를 같은 금액씩 삽니다.")
     parts = [top]
     for k, title in SEG:
         q, seg = now[k], picks["seg"][k]
         rank = {c: a[0] for c, a in q["all"].items()}
+        order = sorted(rank, key=rank.get)
         new = [e for e in seg["log"][-5:] if e["d"] > sent] if sent else seg["log"][-1:]
-        top += [f"{title}{f' {md(e['d'])}' if len(new) > 1 else ''}: {change(e)}" for e in new]
-        have = sorted([*(c for c in q["at"] if c not in q["out"]), *q["in"]], key=lambda c: rank.get(c, 999))
+        if not first:
+            top += [f"{title}{f' {md(e['d'])}' if len(new) > 1 else ''}: {todo(e)}" for e in new]
 
         def result(c):
-            """추천 뒤 등락률과 지수 대비. 공식을 확정한 날에는 아직 잴 것이 없다"""
-            a = q["at"].get(c)
-            return (pc(a[1]), r1(a[1] - a[2])) if a and day != picks["live"] else None
+            a = q["at"][c]
+            return f"{pc(a[1])} / {pc(r1(a[1] - a[2]), '%p')}"
 
         def line(c):
-            r = result(c)
-            mark = "🆕 " if c in q["in"] else "" if not r else "🔴 " if r[1] > 0 else "🔵 " if r[1] < 0 else "⚪ "
-            return f"{mark}{rank.get(c, '–')}. {name(c)}" + (" ⚠️" if c in now["risk"] else "") + (f" {r[0]} / {pc(r[1], '%p')}" if r else "")
-        part = [f"<b>{title} 후보 {len(have)}종목</b>"]
-        if any(result(c) for c in have):
-            part.append("<i>추천 뒤 등락률 / 지수 대비</i>")
-        part += [line(c) for c in have]
-        if q["out"]:
-            part.append("빠지는 종목: " + ", ".join(name(c) + (f" {r[0]} / {pc(r[1], '%p')}" if (r := result(c)) else "") for c in q["out"]))
-        moved = [f"{name(c)} {q['all'][c][1]}→{rank[c]}위" for c in have if c in rank and c not in q["in"] and abs((q["all"][c][1] or rank[c]) - rank[c]) >= 5]
-        if moved:
-            part.append("순위가 크게 바뀐 종목: " + ", ".join(moved))
-        part.append("비중: " + ", ".join([*(f"{name(c)} {r1(w):g}%" for c, w in q["core"].items()), f"후보마다 {r1(q['each']):g}%"]))
+            v = q["at"].get(c)
+            mark = "🆕" if not v else "🔴" if r1(v[1] - v[2]) > 0 else "🔵" if r1(v[1] - v[2]) < 0 else "⚪"
+            return f"{mark} {rank[c]}. {name(c)}" + (" ⚠️" if c in now["risk"] else "") + (f" {result(c)}" if v else f" 매수, 종가 {close[c]:,}원" if close.get(c) else " 매수")
+        part = [f"<b>{title} 1~{n}위</b>"]
+        if any(c in q["at"] for c in order[:n]):
+            part.append("<i>산 뒤 등락률 / 지수 대비</i>")
+        part += [line(c) for c in order[:n]]
+        part += [f"매도 {name(c)} {result(c)}" + (f", {rank[c]}위로 밀림" if c in rank else ", 순위에서 빠짐") for c in q["out"]]
+        part.append("다음 순위: " + ", ".join(f"{rank[c]} {name(c)}" for c in [c for c in order[n:] if c not in q["out"]][:3]))
         if len(seg["nav"]) > 1:
-            first, before, last = seg["nav"][0], *seg["nav"][-2:]
+            start, before, last = seg["nav"][0], *seg["nav"][-2:]
             grow = [f"{when} {pc(r1(last[1] / x[1] * 100 - 100))}(지수 {pc(r1(last[2] / x[2] * 100 - 100))})"
-                    for when, x in (("하루", before), (f"{md(first[0])}부터", first)) if when != "하루" or before is not first]
+                    for when, x in (("하루", before), (f"{md(seg['nav'][1][0])}부터", start)) if when != "하루" or before is not start]
             part.append("성적: " + ", ".join(grow))
         parts.append(part)
-    top.append("다음 거래일 시가부터 적용합니다.")
+    if any(e["in"] or e["out"] for e in (now[k] for k, _ in SEG)):
+        top.append("아침 시가 기준입니다." + (" 새해 첫 거래일은 한 시간 늦은 오전 10시에 열립니다." if newyear(day) else "") + ("" if first else " 판 돈으로 새 종목을 삽니다."))
     used = "".join("".join(p) for p in parts)
     legend = ", ".join(f"{m} {t}" for m, t in (("🔴", "지수보다 더 오름"), ("🔵", "덜 오름"), ("⚠️", "변동이나 거래가 과열")) if m in used)
     parts.append([*([legend] if legend else []), f'<a href="{site}#picks">사이트에서 자세히 보기</a>'])
@@ -166,16 +177,16 @@ def main():
         if not chat:
             return print("::warning::봇에게 말을 건 사람이 없습니다. 텔레그램에서 봇을 열고 '시작'을 누른 뒤 다시 실행해 주세요")
     elif day <= sent and not again:
-        return print(f"텔레그램: {day} 후보는 이미 보냈습니다")
+        return print(f"텔레그램: {day} 내용은 이미 보냈습니다")
     hour = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).hour
-    quiet = not (hello or again or 7 <= hour < 23)  # 갱신이 늦어 밤에 보내게 되면 소리 없이
-    intro = f"연결됐습니다. 거래일마다 후보가 새로 계산되면 이렇게 보내 드립니다. {picks['in']}위 안에 들면 새 후보가 되고 {picks['out']}위 밖으로 밀리면 빠집니다."
+    quiet = not (hello or 7 <= hour < 23)  # 밤에 보내게 되면 소리 없이
+    intro = f"연결됐습니다. 거래일마다 순위가 새로 계산되면 이렇게 보내 드립니다. 1~{picks['n']}위에 들면 사고 {picks['n'] + 1}위 아래로 밀리면 팝니다."
     for text in message(picks, read("site", "data.json"), sent if sent < day else "", os.environ.get("SITE", ""), intro if hello else ""):
         call(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
              link_preview_options={"is_disabled": True}, disable_notification=quiet)
     with open(STATE, "w", encoding="utf-8") as f:
         json.dump({"sent": day, "to": hide(token, chat) if hello else state["to"]}, f)
-    print(f"텔레그램: {day} 후보를 보냈습니다")
+    print(f"텔레그램: {day} 내용을 보냈습니다")
 
 
 if __name__ == "__main__":

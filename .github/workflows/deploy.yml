@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       resend:
-        description: "텔레그램으로 마지막 후보를 다시 보내기"
+        description: "텔레그램으로 마지막 내용을 다시 보내기"
         type: boolean
         default: false
   schedule:
@@ -74,7 +74,7 @@ jobs:
       - id: again
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
-      # 후보가 새로 계산된 날에 한 번 텔레그램으로 보내고, 보낸 날을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 보낸다
+      # 순위가 새로 계산된 날에 한 번 텔레그램으로 보내고, 보낸 날을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 보낸다
       - continue-on-error: true
         run: |
           python3 notify.py
