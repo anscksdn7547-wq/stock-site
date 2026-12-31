@@ -1,7 +1,8 @@
 """후보 찾기: 코스피200·코스닥150 안에서 지수를 이겨 온 규칙(research/index350.py)을 매일 적용하고 성적을 기록합니다.
 
 - 코스닥150: 위험 신호를 뺀 뒤 1년 최고 종가에 가장 가까운 30종목
-- 코스피200: 위험 신호를 뺀 뒤 12개월 상승률(최근 1개월 제외)이 높은 20종목
+- 코스피200: 위험 신호를 뺀 뒤 12개월 상승률(최근 1개월 제외)이 높은 20종목.
+  여기에 시가총액 1·2위를 지수 비중만큼 함께 담고, 나머지 돈을 고른 종목에 똑같이 나눈다
 - 매달 마지막 거래일의 명단으로 다음 거래일에 교체한다. 이미 담은 종목은 순위가 정원의 1.5배 안이면 유지한다.
 - 편입 명단은 공개 자료가 없어 선정 방식대로 재현한 것이다 (6월·12월 중순에 갱신).
 - record/record.json: 매일의 명단과 달마다 담은 종목. 한 번 남긴 달의 종목은 바꾸지 않는다. (records 브랜치에 커밋)
@@ -18,6 +19,7 @@ RECORD = os.path.join(HERE, "record", "record.json")
 RESEARCH = os.path.join(HERE, "research")
 OUT = os.path.join(HERE, "site", "picks.json")
 SEG = {"q150": (1, 150, 30), "k200": (0, 200, 20)}  # 시장, 편입 수, 뽑는 수
+CORE = {"q150": 0, "k200": 2}  # 지수 비중만큼 늘 담는 시가총액 상위 종목 수
 KEEP, COST = 1.5, .004
 
 
@@ -103,7 +105,7 @@ class Market:
         return {c: w for c, w in why.items() if w}, len(f)
 
     def choose(self, seg, f, members, hold):
-        """그날 명단 [{종목, 근거, 이미 담은 종목인지}]"""
+        """그날 명단 [{종목, 근거, 비중(%), 고른 종목인지(p), 초대형 종목인지(b)}]. hold: 지난번에 고른 종목"""
         f = {c: f[c] for c in sorted(members) if c in f}
         if len(f) < len(members) * .8:
             raise RuntimeError(f"{seg} 편입 종목의 시세가 부족합니다: {len(f)}/{len(members)}")
@@ -118,7 +120,11 @@ class Market:
             raise RuntimeError(f"{seg} 후보가 부족합니다: {len(o)}")
         stay = [c for c in o[:int(size * KEEP)] if c in hold][:size]
         got = set(stay + [c for c in o if c not in hold][:size - len(stay)])
-        return [{"c": c, "v": round(f[c][key] * 100, 1), "k": int(c in hold)} for c in o if c in got]
+        total = sum(v["cap"] for v in f.values())
+        big = {c: f[c]["cap"] / total for c in sorted(f, key=lambda c: -f[c]["cap"])[:CORE[seg]]}
+        each = (1 - sum(big.values())) / len(got - set(big))
+        return [{"c": c, "v": None if f[c][key] is None else round(f[c][key] * 100, 1), "w": round(100 * big.get(c, each), 3),
+                 "p": int(c in got), "b": int(c in big)} for c in [*big, *(c for c in o if c in got and c not in big)]]
 
     def members(self, seg, t, old):
         """t일 이전 약 6개월의 평균 시가총액으로 재현한 편입 명단"""
@@ -166,12 +172,17 @@ def month(rec, mk, t):
             continue
         f, book = mk.base(i - 1), {"d": d, "e": e}
         for k in SEG:
-            held = set(rec["books"][-1][k]) if rec["books"] else set()
+            last = rec["books"][-1] if rec["books"] else None
+            held = set(last[k + "_"]["p"]) if last else set()
             # 산 날 거래가 없던 종목은 담지 못한 것으로 본다
-            got = [x["c"] for x in mk.choose(k, f, rec["members"][k], held) if x["k"] or num((mk.daily[i] or {}).get(x["c"], {}).get("Volume", 0)) > 0]
-            old = len(held - set(got)) if held else len(got)
-            book[k] = {c: 0 for c in got}
-            book[k + "_"] = {"turn": round(old / max(1, len(got)), 3)}
+            old = {c: w * (1 + last[k][c] / 100) for c, w in last[k + "_"]["w"].items()} if last else {}
+            all_ = sum(old.values()) or 1
+            got = [x for x in mk.choose(k, f, rec["members"][k], held) if x["c"] in old or num((mk.daily[i] or {}).get(x["c"], {}).get("Volume", 0)) > 0]
+            each = sum(x["w"] for x in got)
+            w = {x["c"]: round(x["w"] / each * 100, 3) for x in got}
+            book[k] = {c: 0 for c in w}
+            book[k + "_"] = {"turn": round(sum(abs(w.get(c, 0) / 100 - old.get(c, 0) / all_) for c in {*w, *old}) / 2, 3),
+                             "p": [x["c"] for x in got if x["p"]], "w": w}
         rec["books"].append(book)
     at = {d: i for i, d in enumerate(mk.days)}
     for i, bk in enumerate(rec["books"]):
@@ -184,7 +195,7 @@ def month(rec, mk, t):
                 g = mk.grow(c, a, z)
                 bk[k][c] = bk[k][c] if g is None else round(g * 100, 2)
             s = bk[k + "_"]
-            s["r"] = round(st.fmean(bk[k].values()) - s["turn"] * COST * 100, 2)
+            s["r"] = round(sum(v * s["w"][c] / 100 for c, v in bk[k].items()) - s["turn"] * COST * 100, 2)
             s["b"] = round((mk.idx[m][z] / mk.idx[m][a] - 1) * 100, 2)
         bk["to"] = mk.days[z]
         if nxt:
@@ -207,9 +218,10 @@ def update(data, daily):
             risk, n = mk.risk(f)
             now = {"d": mk.days[t], "n": n, "risk": risk}
             for k in SEG:
-                held = set(rec["books"][-1][k]) if rec["books"] else set()
-                x = mk.choose(k, f, rec["members"][k], held)
-                now[k] = {"list": x, "out": sorted(held - {i["c"] for i in x})}
+                bk = rec["books"][-1] if rec["books"] else None
+                x = mk.choose(k, f, rec["members"][k], set(bk[k + "_"]["p"]) if bk else set())
+                now[k] = {"list": [{**i, "k": int(bool(bk) and i["c"] in bk[k])} for i in x],
+                          "out": sorted(set(bk[k] if bk else ()) - {i["c"] for i in x})}
             rec["now"] = now
     if json.dumps(rec) != before:
         write(RECORD, rec, indent=0)

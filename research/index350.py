@@ -10,6 +10,7 @@ year_ks11·year_kq11·year_ks200/YYYY.csv → ks11-YYYY.csv 등 (FinanceData/fdr
   재현한 코스피200의 하루 수익률은 실제 지수와 상관 0.997.
 - 매매: 매달 마지막 거래일 종가로 고르고 다음 거래일 시가에 교체. 같은 비중, 교체한 만큼 왕복 0.4% 비용.
 - walk: 해마다 그 전까지의 자료로만 조건을 고른(그때까지 가장 꾸준했던 5개 조합의 평균) 성적. 조건을 미리 알고 고른 효과가 없다.
+- core: 코스피200은 시가총액 1·2위를 지수 비중만큼 담고 나머지를 고른 종목에 나눈다. 초대형주가 지수를 끌고 간 해에 지는 일을 줄인다.
 - rule: 전체 기간을 보고 확정한 규칙의 성적. 과거에 맞춘 것이라 walk보다 좋게 나온다.
 """
 import json
@@ -26,6 +27,7 @@ YEARS = range(1998, 2027)
 COST, KEEP = .004, 1.5
 SEG = {"k200": (0, 200, "ks200"), "q150": (1, 150, "kq11")}
 RULE = {"k200": ("12개월", 20), "q150": ("신고가근접", 30)}
+CORE = {"k200": 2, "q150": 0}  # 지수 비중만큼 늘 담는 시가총액 상위 종목 수
 SPANS = ((2000, 2004), (2005, 2008), (2009, 2013), (2014, 2017), (2018, 2022), (2023, 2026))
 np.seterr(all="ignore")
 
@@ -127,18 +129,23 @@ class Segment:
         stay = [c for c in o[:int(n * KEEP)] if c in old][:n]
         return stay + [c for c in o if c not in old and not self.lock[t + 1][c]][:n - len(stay)]
 
-    def run(self, name, n, safe=1, weights=("eq",), cost=COST, early=0):
+    def run(self, name, n, safe=1, weights=("eq",), cost=COST, early=0, core=0):
         """{비중: 달마다의 수익률}, 지수, 코스피, 교체율"""
         ends = [t - early for t in self.ends if t - early >= 300]
         hold, prev = [], {w: {} for w in weights}
         out, bm, ks, turn = {w: [] for w in weights}, [], [], []
         for t, nxt in zip(ends, ends[1:] + [len(self.days) - 2]):
             hold = self.choose(name, n, safe, t, hold)
-            c, e, z = np.array(hold, int), t + 1, nxt + 1
+            cap = np.where(self.ok[t], np.nan_to_num(self.M[t]), 0)
+            top = np.argsort(-cap, kind="stable")[:core]
+            big = cap[top] / cap.sum()
+            c, e, z = np.r_[top, np.setdiff1d(hold, top)].astype(int), t + 1, nxt + 1
             r = self.O[z][c] / self.O[e][c] - 1
             for w in weights:
                 v = self.M[t][c] ** {"eq": 0, "sqrt": .5, "cap": 1}[w]
-                v = v / v.sum()
+                v[:core] = 0
+                v = v / v.sum() * (1 - big.sum())
+                v[:core] = big
                 now = dict(zip(c, v))
                 moved = sum(abs(now.get(k, 0) - prev[w].get(k, 0)) for k in set(now) | set(prev[w])) / 2
                 out[w].append((v * r).sum() - moved * cost)
@@ -165,9 +172,9 @@ def stat(r, bm, ks, year, a=2000, z=2100):
             "dd": round(100 * (float(np.exp((c - np.maximum.accumulate(np.r_[0, c])[1:]).min())) - 1)), "years": years}
 
 
-def study(seg, name, n):
-    out = {"n": n}
-    r, bm, ks, turn = seg.run(name, n)
+def study(seg, name, n, core):
+    out = {"n": n, "core": core}
+    r, bm, ks, turn = seg.run(name, n, core=core)
     year = seg.year
     out["rule"] = {**stat(r["eq"], bm, ks, year), "turn": round(100 * float(turn[year >= 2000].mean())),
                    "spans": [[a, z, *(annual(v[(year >= a) & (year <= z)]) for v in (r["eq"], bm, ks))] for a, z in SPANS]}
@@ -175,9 +182,11 @@ def study(seg, name, n):
     tests = {"비용을 두 배로": dict(cost=.008), "교체일을 5거래일 앞당김": dict(early=5), "교체일을 10거래일 앞당김": dict(early=10),
              "교체일을 15거래일 앞당김": dict(early=15), "10종목": dict(n=10), "20종목": dict(n=20), "30종목": dict(n=30), "40종목": dict(n=40),
              "위험 신호 종목 포함": dict(safe=0)}
+    if core:
+        tests["초대형 종목을 따로 담지 않음"] = dict(core=0)
     out["tests"] = {}
     for k, kw in tests.items():
-        x = seg.run(name, kw.pop("n", n), **kw)
+        x = seg.run(name, kw.pop("n", n), **{"core": core, **kw})
         s = stat(x[0]["eq"], x[1], x[2], seg.year)
         out["tests"][k] = [s["r"], s["b"], s["won"], s["of"]]
     x = seg.run("", 0, safe=0)
@@ -187,8 +196,9 @@ def study(seg, name, n):
     for k in SCORES:
         for m in (5, 10, 20, 30):
             for safe in (0, 1):
-                x = seg.run(k, m, safe, ("eq", "sqrt", "cap"))
-                grid.update({(k, m, safe, w): v for w, v in x[0].items()})
+                for big in sorted({0, core}):
+                    x = seg.run(k, m, safe, ("eq", "sqrt", "cap"), core=big)
+                    grid.update({(k, m, safe, big, w): v for w, v in x[0].items()})
     keys, year = list(grid), seg.year
     X = np.stack([grid[k] for k in keys], 1)
     E = np.log1p(X) - np.log1p(bm)[:, None]
@@ -212,7 +222,7 @@ def prepare(folder):
 
 def main(folder):
     p, mem, seg = prepare(folder)
-    out = {"to": str(p["days"][-1]), "cost": COST, "seg": {k: study(seg[k], *RULE[k]) for k in SEG}}
+    out = {"to": str(p["days"][-1]), "cost": COST, "seg": {k: study(seg[k], *RULE[k], CORE[k]) for k in SEG}}
     with open(os.path.join(HERE, "index350.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     # 사이트가 이어서 계산하는 데 필요한 현재 명단과, 사이트 시세가 시작되기 전(2026-03-06 이전)의 가격(그날=1)

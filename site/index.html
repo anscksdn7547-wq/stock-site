@@ -464,7 +464,7 @@ function todayView(){
 }
 // ---------- 후보 찾기 ---------- 규칙과 기록은 picks.py, 과거 시험은 research/backtest.py
 const PICK={q150:['코스닥150','코스닥','1년 최고가에 가장 가까운 30종목입니다. 변동이나 거래 과열이 이 안에서 상위 10%인 종목은 뺍니다.',30],
-  k200:['코스피200','코스피200','12개월 상승률(최근 1개월 제외)이 가장 높은 20종목입니다. 변동이나 거래 과열이 이 안에서 상위 10%인 종목은 뺍니다.',20],
+  k200:['코스피200','코스피200','시가총액 1·2위는 지수 비중만큼 늘 담고, 나머지 돈은 12개월 상승률(최근 1개월 제외)이 가장 높은 20종목에 나눕니다. 이 20종목에서는 변동이나 거래 과열이 상위 10%인 종목을 뺍니다.',20],
   risk:['위험 신호','','변동이나 거래 과열이 상위 10%이거나, 하루에 15% 이상 급등한 종목입니다.']};
 let pick='q150';
 function pickView(){
@@ -484,15 +484,15 @@ function pickView(){
     <ol id="pl">${L.slice(0,40).map((o,i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${o.risk}</p></div>${strip(o)}</li>`).join('')}</ol>${L.length>40?`<p class="note" style="margin-top:10px">나머지 ${L.length-40}종목은 종목 목록에서 이름 아래에 ‘위험 신호’로 표시됩니다.</p>`:''}`;return}
   const [T,I,how,size]=PICK[pick],q=P.study.seg[pick],R=q.rule,W=q.walk,Q=N[pick],q1=pick==='q150',B=P.books,last=R.spans.at(-1);
   const L=Q.list.map(x=>[by(x.c),x]).filter(x=>x[0]),out=Q.out.map(by).filter(Boolean),bk=B.at(-1);
-  const why=x=>q1?(x.v>=100?'1년 최고가':`1년 최고가보다 ${r1(100-x.v)}% 아래`):`12개월 상승률 ${pc(x.v)}`;
+  const why=x=>x.b?`시가총액 상위. 비중 ${r1(x.w)}%`:q1?(x.v>=100?'1년 최고가':`1년 최고가보다 ${r1(100-x.v)}% 아래`):`12개월 상승률 ${pc(x.v)}. 비중 ${r1(x.w)}%`;
   const cmp=(t,r,b,k)=>`<tr><td>${t}</td>${sg(r)}${sg(b)}${sg(r1(r-b),'%p')}${q1?sg(k):''}</tr>`,th=t=>`<thead><tr><th>${t}</th><th>조건</th><th>${I}</th><th>차이</th>${q1?'<th>코스피</th>':''}</tr></thead>`;
   const live=B.filter(b=>b.to);
   el.innerHTML=`${tabs}<p class="verdict">2000년부터 ${R.of}년 중 ${R.won}년은 ${I} 지수를 이겼고, ${R.of-R.won}년은 졌습니다.</p>
-  <p class="note">한 해 평균 <b class="${cl(R.r)}">${pc(R.r)}</b>, ${I} 지수는 <b class="${cl(R.b)}">${pc(R.b)}</b>였습니다. ${q1?`다만 2023년 이후에는 ${pc(last[2])}로, 코스피(${pc(last[4])})보다는 낮았습니다.`:`다만 2023년 이후에는 ${pc(last[2])}로, 지수(${pc(last[3])})에 조금 졌습니다.`}</p>
-  <h3>${T} 후보 ${L.length}종목</h3><p class="note">${how} ${md(N.d)} 종가 기준입니다.${bk?` ${md(bk.e)}에 담은 종목은 ${size*1.5}위 안에 있으면 그대로 둡니다.`:''}</p>
+  <p class="note">한 해 평균 <b class="${cl(R.r)}">${pc(R.r)}</b>, ${I} 지수는 <b class="${cl(R.b)}">${pc(R.b)}</b>였습니다. ${q1?`다만 2023년 이후에는 ${pc(last[2])}로, 코스피(${pc(last[4])})보다는 낮았습니다.`:`2023년 이후에는 ${pc(last[2])}로, 지수(${pc(last[3])})${last[2]>last[3]?'보다 높았습니다':'에 졌습니다'}.`}</p>
+  <h3>${T} 후보 ${L.length}종목</h3><p class="note">${how} ${md(N.d)} 종가 기준입니다.${bk?` ${md(bk.e)}에 고른 종목은 ${size*1.5}위 안에 있으면 그대로 둡니다.`:''}</p>
   <ol id="pl">${L.map(([o,x],i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${why(x)}${bk?x.k?'. 보유 중':'. 새 후보':''}${o.risk?`. <span class="down">위험 신호: ${o.risk}</span>`:''}</p></div>${strip(o)}</li>`).join('')}</ol>
   ${out.length?`<p class="note" style="margin-top:10px">이번 달 담았지만 지금 명단에서 빠진 종목: ${out.map(name).join(', ')}</p>`:''}
-  <h3>시험한 방법</h3><p class="note">매달 마지막 거래일의 명단대로 다음 거래일 시가에 교체하고, ${size}종목에 같은 금액씩 나눕니다. 한 달에 평균 ${R.turn}%가 바뀝니다. 몇 종목만 골라 사면 아래 성적과 달라집니다.</p>
+  <h3>시험한 방법</h3><p class="note">매달 마지막 거래일의 명단대로 다음 거래일 시가에 교체하고, ${q1?`${size}종목에 같은 금액씩 나눕니다`:'위에 적은 비중대로 나눕니다. 초대형주가 지수를 끌고 간 해에 많이 지던 것을 줄이려고 1·2위를 함께 담습니다'}. 한 달에 평균 ${R.turn}%가 바뀝니다. 몇 종목만 골라 사면 아래 성적과 달라집니다.</p>
   <h3>과거 비교</h3><table class="cmp">${th('한 해 평균')}<tbody>${R.spans.map(([a,b,...v])=>cmp(`${a}~${b}년`,...v)).join('')}</tbody></table>
   <p class="note" style="margin-top:6px">상장폐지된 종목을 포함하고 수수료·세금 등 왕복 ${(P.study.cost*100).toFixed(1)}%를 뺐습니다. 배당은 넣지 않았습니다. 가장 크게 떨어졌을 때는 최고점보다 ${-R.dd}% 줄었습니다.</p>
   <details><summary>연도별 결과 보기</summary><table class="cmp">${th('연도')}<tbody>${Object.entries(R.years).reverse().map(([y,v])=>cmp(y,...v)).join('')}</tbody></table></details>
