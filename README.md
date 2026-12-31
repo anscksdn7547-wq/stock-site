@@ -38,7 +38,7 @@ python3 server.py
 ## 구성
 
 - `update_data.py` 시세 수집·정리 → `site/data.json`
-- `picks.py` 코스피200·코스닥150 안에서 후보를 매 거래일 새로 계산하고 날마다의 성적을 남김 → `site/picks.json`. 기록은 `records` 브랜치의 `record.json`에 커밋으로 쌓이며, 한 번 남긴 날은 고치지 않습니다.
+- `picks.py` 코스피200·코스닥150 안에서 후보를 매 거래일 새로 계산하고 날마다의 성적을 남김 → `site/picks.json`. 기록은 `records` 브랜치의 `record.json`에 커밋으로 쌓이며, 한 번 남긴 날은 고치지 않습니다. 같은 내용을 `main`의 `backup/record.json`에도 보관합니다.
 - `research/daily.py` 후보 공식을 만들고 과거로 시험하는 코드 (2000년부터, 상장폐지 종목 포함). 결과 파일은 네 가지입니다.
   - `model.json` 공식의 숫자(결정 나무 24묶음과 추세 점수). `picks.py`가 그대로 씁니다.
   - `daily.json` 과거 성적과 채점 결과. 화면에 나오는 숫자입니다.
