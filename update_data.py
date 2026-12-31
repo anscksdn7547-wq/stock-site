@@ -182,6 +182,7 @@ def confirm_close(now, src, *indexes):
             if not final_rows(day):
                 krx_day(day)
             direct = day
+        print(f"KRX 지수 {day} (시가, 종가): 코스피 {fresh[0][day]}, 코스닥 {fresh[1][day]}, 코스피200 {fresh[2].get(day)}")
         for old, new in zip(indexes, fresh):
             old.update(new)
         return target, direct
