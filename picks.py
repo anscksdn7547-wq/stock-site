@@ -1,10 +1,12 @@
-"""후보 찾기: 14년치 시험(research/backtest.py)으로 확정한 규칙을 매일 적용하고, 그 뒤 성적을 기록합니다.
+"""후보 찾기: 코스피200·코스닥150 안에서 지수를 이겨 온 규칙(research/index350.py)을 매일 적용하고 성적을 기록합니다.
 
-- 그날 종가까지만 보고 고르고, 다음 거래일 시가에 산 것으로 친다.
-- 파는 규칙: 산 값 −10%에 손절, 산 뒤 최고 종가보다 15% 넘게 떨어지면 다음날 시가에 매도, 최대 120거래일.
-- record/record.json: 한 번 남긴 날의 후보는 바꾸지 않는다. (배포할 때 records 브랜치에 커밋)
+- 코스닥150: 위험 신호를 뺀 뒤 1년 최고 종가에 가장 가까운 30종목
+- 코스피200: 위험 신호를 뺀 뒤 12개월 상승률(최근 1개월 제외)이 높은 20종목
+- 매달 마지막 거래일의 명단으로 다음 거래일에 교체한다. 이미 담은 종목은 순위가 정원의 1.5배 안이면 유지한다.
+- 편입 명단은 공개 자료가 없어 선정 방식대로 재현한 것이다 (6월·12월 중순에 갱신).
+- record/record.json: 매일의 명단과 달마다 담은 종목. 한 번 남긴 달의 종목은 바꾸지 않는다. (records 브랜치에 커밋)
 - site/picks.json: 화면에 보여줄 요약
-조건 숫자를 바꾸면 research/history.json 의 과거 성적과 맞지 않게 된다.
+조건 숫자를 바꾸면 research/index350.json 의 과거 성적과 맞지 않게 된다.
 """
 import bisect
 import json
@@ -13,11 +15,10 @@ import statistics as st
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RECORD = os.path.join(HERE, "record", "record.json")
-HISTORY = os.path.join(HERE, "research", "history.json")
+RESEARCH = os.path.join(HERE, "research")
 OUT = os.path.join(HERE, "site", "picks.json")
-METHODS = ("breakout", "calm", "steady")
-TOP, COOL, RECENT = 20, 20, 20
-COST, STOP, TRAIL, HOLD = .004, .10, .15, 120
+SEG = {"q150": (1, 150, 30), "k200": (0, 200, 20)}  # 시장, 편입 수, 뽑는 수
+KEEP, COST = 1.5, .004
 
 
 def num(s):
@@ -27,176 +28,193 @@ def num(s):
         return 0.0
 
 
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def write(path, data, **kw):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, **kw)
+    os.replace(path + ".tmp", path)
+
+
 def rank(vals):
     """{종목: 값} → {종목: 백분위(0~1, 같은 값은 평균 순위)}"""
     v = sorted(vals.values())
     return {c: (bisect.bisect_left(v, x) + bisect.bisect_right(v, x) + 1) / 2 / len(v) for c, x in vals.items()}
 
 
+def caution(r):
+    tag = (r.get("Dept") or "") + r["Name"]
+    return any(w in tag for w in ("관리종목", "투자주의환기", "SPAC", "스팩"))
+
+
 class Market:
     """data.json과 날짜별 원본 시세를 계산하기 좋은 모양으로 묶은 것"""
 
-    def __init__(self, data, daily):
+    def __init__(self, data, daily, seed):
         self.days, self.daily = data["dates"], daily
         self.odd = set(data["partial"]) | set(data["restored"])
         self.idx = (data["kospi"], data["kosdaq"])
+        # 사이트 시세가 2026-03-06부터라서 1년 전 가격은 연구 자료에서 이어 붙인다
+        self.pre = len(seed["days"]) if self.days[0] == "2026-03-06" else 0
         self.stock = {}
         for s in data["stocks"]:
+            old = seed["close"].get(s[0]) if self.pre and s[14][0] else None
+            raw = ([v and v * s[14][0] for v in old] if old else [None] * self.pre) + s[14]
             full, last = [], None
-            for v in s[14]:
+            for v in raw:
                 last = v if v is not None else last
                 full.append(last)
-            self.stock[s[0]] = (s[2], s[14], full)
+            self.stock[s[0]] = (s[2], raw, full)
 
-    def up(self, m, t):
-        """지수가 60일 평균보다 위인가"""
-        return t >= 59 and self.idx[m][t] > st.fmean(self.idx[m][t - 59:t + 1])
-
-    def signals(self, t):
-        """t일의 후보와 위험 신호, 그 근거"""
-        snap, f = self.daily[t], {}
-        # 거래대금은 하루치가 온전한 최근 20거래일의 평균
+    def amount(self, t):
+        """{종목: 최근 20거래일 평균 거래대금}. 하루치가 온전한 날만 쓴다."""
         whole = [i for i in range(t, -1, -1) if self.daily[i] and (i == t or self.days[i] not in self.odd)][:20]
-        for c, (m, raw, full) in self.stock.items():
-            r = snap.get(c)
-            if c[-1] != "0" or not r or not raw[t] or num(r["Volume"]) <= 0 or num(r["Marcap"]) < 1e11 or num(r["Amount"]) < 5e8:
+        return {c: sum(num(self.daily[i][c]["Amount"]) for i in whole if c in self.daily[i]) / len(whole) for c in self.daily[t]}
+
+    def base(self, t):
+        """t일의 종목별 지표"""
+        out, amt, p = {}, self.amount(t), t + self.pre
+        for c, r in self.daily[t].items():
+            if c not in self.stock or c[-1] != "0":
                 continue
-            tag = (r.get("Dept") or "") + r["Name"]
-            if any(w in tag for w in ("관리종목", "투자주의환기", "SPAC", "스팩")) or sum(v is not None for v in raw[:t + 1]) < 120:
+            m, raw, full = self.stock[c]
+            if not raw[p] or num(r["Volume"]) <= 0 or num(r["Marcap"]) <= 0 or caution(r) or sum(v is not None for v in raw[:p + 1]) < 120:
                 continue
-            amt = sum(num(self.daily[i][c]["Amount"]) for i in whole if c in self.daily[i]) / len(whole)
-            if amt < 1e9:
+            day = [raw[i] / full[i - 1] - 1 for i in range(max(1, p - 59), p + 1) if raw[i] and full[i - 1]]
+            if len(day) < 48:
                 continue
-            b = self.idx[m]
-            day = [raw[i] / full[i - 1] - 1 for i in range(t - 59, t + 1) if raw[i] and full[i - 1]]
-            x = [raw[i] / full[i - 1] - b[i] / b[i - 1] for i in range(t - 59, t + 1) if raw[i] and full[i - 1]]
-            seen = [v for v in full[max(0, t - 199):t + 1] if v]
-            if len(day) < 48 or not full[t - 60]:
-                continue
-            f[c] = {"vol": st.stdev(day), "tev": st.stdev(x), "win": sum(v > 0 for v in x) / len(x), "turn": amt / num(r["Marcap"]),
-                    "ex60": full[t] / full[t - 60] - b[t] / b[t - 60], "day": raw[t] / full[t - 1] - 1, "volx": num(r["Amount"]) / amt,
-                    "hi": full[t] / max(seen), "hn": len(seen), "n": len(x)}
+            year = [v for v in full[max(0, p - 249):p + 1] if v]
+            out[c] = {"vol": st.stdev(day), "turn": amt[c] / num(r["Marcap"]), "day": raw[p] / full[p - 1] - 1,
+                      "cap": num(r["Marcap"]), "amt": amt[c], "now": num(r["Amount"]), "hi": full[p] / max(year) if len(year) >= 200 else None,
+                      "m12": full[p - 20] / full[p - 250] - 1 if p >= 250 and full[p - 250] else None}
+        return out
+
+    def risk(self, f):
+        """위험 신호: 시가총액 1,000억 원, 평균 거래대금 10억 원 이상인 종목 가운데 변동·거래 과열 상위 10%, 당일 15% 이상 급등"""
+        f = {c: v for c, v in f.items() if v["cap"] >= 1e11 and v["amt"] >= 1e9 and v["now"] >= 5e8}
         if len(f) < 100:
-            raise RuntimeError(f"후보 대상이 너무 적습니다: {len(f)}")
-        q = {k: rank({c: v[k] for c, v in f.items()}) for k in ("vol", "tev", "win", "turn", "ex60")}
-        order = sorted(f)
-        up = [self.up(0, t), self.up(1, t)]
-        out = {
-            "breakout": sorted((c for c in order if f[c]["hn"] >= 160 and f[c]["hi"] >= .9999 and f[c]["volx"] > 1.5 and f[c]["day"] < .15
-                                and q["vol"][c] < .35 and q["turn"][c] < .35 and up[self.stock[c][0]]), key=lambda c: q["vol"][c]),
-            "calm": sorted(order, key=lambda c: q["tev"][c])[:TOP],
-            "steady": sorted(order, key=lambda c: -q["win"][c] - q["ex60"][c] * 1e-3)[:TOP],
-        }
-        risk = {}
-        for c in order:
-            w = [k for k, yes in (("vol", q["vol"][c] >= .9), ("turn", q["turn"][c] >= .9), ("day", f[c]["day"] >= .15)) if yes]
-            if w:
-                risk[c] = w
-        why = {c: {"tev": round(f[c]["tev"] * 100, 1), "win": round(f[c]["win"] * f[c]["n"]), "n": f[c]["n"], "volx": round(f[c]["volx"], 1),
-                   "vol": max(1, round(q["vol"][c] * 100))} for k in METHODS for c in out[k]}
-        med = {"tev": round(st.median(v["tev"] for v in f.values()) * 100, 1), "win": round(st.median(v["win"] for v in f.values()) * 60)}
-        return {"n": len(f), "up": up, "risk": risk, "why": why, "med": med, **out}
+            raise RuntimeError(f"대상 종목이 너무 적습니다: {len(f)}")
+        vol, turn = (rank({c: v[k] for c, v in f.items()}) for k in ("vol", "turn"))
+        why = {c: [k for k, yes in (("vol", vol[c] >= .9), ("turn", turn[c] >= .9), ("day", f[c]["day"] >= .15)) if yes] for c in sorted(f)}
+        return {c: w for c, w in why.items() if w}, len(f)
 
-    def follow(self, c, t):
-        """t일 신호대로 다음 거래일 시가에 샀을 때의 현재 상태"""
-        if c not in self.stock:
-            return None  # 상장폐지: 마지막으로 남긴 상태를 유지
-        m, raw, full = self.stock[c]
-        T, b = len(self.days), self.idx[m]
-        if t + 1 >= T:
-            return {"s": "wait"}
+    def choose(self, seg, f, members, hold):
+        """그날 명단 [{종목, 근거, 이미 담은 종목인지}]"""
+        f = {c: f[c] for c in sorted(members) if c in f}
+        if len(f) < len(members) * .8:
+            raise RuntimeError(f"{seg} 편입 종목의 시세가 부족합니다: {len(f)}/{len(members)}")
+        size, key = SEG[seg][2], {"q150": "hi", "k200": "m12"}[seg]
 
-        def px(i, k):  # 액면분할 등을 반영한 시가·고가·저가. 원본에 없으면 종가
-            r = self.daily[i] and self.daily[i].get(c)
-            v = num(r.get(k)) if r else 0
-            return v * raw[i] / num(r["Close"]) if v and num(r["Close"]) else raw[i]
-        first = (self.daily[t + 1] or {}).get(c, {})
-        if not raw[t + 1] or num(first.get("Open")) <= 0 or num(first.get("High")) and num(first["High"]) <= num(first["Low"]):
-            return {"s": "skip"}  # 거래정지이거나 하루 종일 상한가여서 살 수 없었던 경우
-        e = px(t + 1, "Open")
-        peak, sell = e, None
+        def place(k):  # 0~1 순위 (연구 코드와 같은 방식)
+            o = sorted(f, key=lambda c: f[c][k])
+            return {c: i / (len(o) - 1) for i, c in enumerate(o)}
+        vol, turn = place("vol"), place("turn")
+        o = sorted((c for c in f if f[c][key] is not None and vol[c] < .9 and turn[c] < .9), key=lambda c: -f[c][key])
+        if len(o) < size:
+            raise RuntimeError(f"{seg} 후보가 부족합니다: {len(o)}")
+        stay = [c for c in o[:int(size * KEEP)] if c in hold][:size]
+        got = set(stay + [c for c in o if c not in hold][:size - len(stay)])
+        return [{"c": c, "v": round(f[c][key] * 100, 1), "k": int(c in hold)} for c in o if c in got]
 
-        def done(i, price, why):
-            r = price / e - 1 - COST
-            return {"s": why, "e": round(e, 2), "at": self.days[i], "days": i - t, "r": round(r * 100, 2), "x": round((r - b[i] / b[t] + 1) * 100, 2)}
-        for i in range(t + 1, min(T, t + HOLD + 1)):
-            if not raw[i]:
-                continue
-            if sell:
-                return done(i, px(i, "Open"), "trail")
-            if px(i, "Low") <= e * (1 - STOP) * (1 + 1e-9):
-                return done(i, e * (1 - STOP) if i == t + 1 else min(px(i, "Open"), e * (1 - STOP)), "stop")
-            peak = max(peak, raw[i])
-            sell = raw[i] < peak * (1 - TRAIL)
-        if t + HOLD < T:
-            return done(t + HOLD, full[t + HOLD], "time")
-        return {**done(T - 1, full[T - 1], "sell" if sell else "open"), "line": round(max(e * (1 - STOP), peak * (1 - TRAIL)), 2)}
+    def members(self, seg, t, old):
+        """t일 이전 약 6개월의 평균 시가총액으로 재현한 편입 명단"""
+        m, size, _ = SEG[seg]
+        cap, amt, n = {}, {}, 0
+        span = [i for i in range(max(0, t - 122), t + 1) if self.daily[i]]
+        for i in span:
+            for c, r in self.daily[i].items():
+                if c[-1] == "0" and r["MarketId"] == ("KSQ" if m else "STK") and num(r["Close"]) > 0:
+                    cap.setdefault(c, []).append(num(r["Marcap"]))
+                    amt[c] = amt.get(c, 0) + num(r["Amount"])
+        ok = [c for c in sorted(cap) if len(cap[c]) >= len(span) * .9 and c in self.daily[t] and not caution(self.daily[t][c])]
+        liquid = set(sorted(ok, key=lambda c: -amt[c])[:int(len(ok) * .85)])
+        o = [c for c in sorted(ok, key=lambda c: -sum(cap[c]) / len(cap[c])) if c in liquid]
+        top = o[:int(size * .9)]
+        stay = [c for c in o[int(size * .9):int(size * 1.1)] if c in old]
+        return sorted((top + stay + [c for c in o[int(size * .9):] if c not in stay])[:size])
+
+    def grow(self, c, a, z):
+        """a일 종가에 사서 z일 종가까지의 수익률. 상장폐지 등으로 없어졌으면 None"""
+        s = self.stock.get(c)
+        a, z = a + self.pre, z + self.pre
+        return s[2][z] / s[2][a] - 1 if s and s[2][a] else None
 
 
-CLOSED = ("stop", "trail", "time", "skip")
+def review(rec, mk, t):
+    """6월·12월 13일 이후 첫 갱신 때, 4월 말·10월 말까지의 자료로 편입 명단을 다시 만든다."""
+    y = int(mk.days[t][:4])
+    due = max(d for d in (f"{y - 1}-12-13", f"{y}-06-13", f"{y}-12-13") if d <= mk.days[t])
+    if rec["from"] >= due:
+        return
+    end = due[:5] + ("05-01" if due[5:7] == "06" else "11-01")
+    cut = [i for i, d in enumerate(mk.days) if d < end and mk.daily[i]]
+    if len(cut) < 100:
+        return
+    rec["members"] = {k: mk.members(k, cut[-1], set(rec["members"][k])) for k in SEG}
+    rec["from"] = mk.days[t]
 
 
-def summary(trades):
-    d = [x for x in trades if x["s"] in ("stop", "trail", "time")]
-    if not d:
-        return {"n": 0, "open": sum(x["s"] in ("open", "sell") for x in trades)}
-    w, l = [x["r"] for x in d if x["r"] > 0], [x["r"] for x in d if x["r"] <= 0]
-    return {"n": len(d), "open": sum(x["s"] in ("open", "sell") for x in trades), "win": round(100 * len(w) / len(d)),
-            "pay": round(st.fmean(w) / -st.fmean(l), 2) if w and l and st.fmean(l) else None,
-            "avg": round(st.fmean(x["r"] for x in d), 2), "ex": round(st.fmean(x["x"] for x in d), 2)}
-
-
-def renew(x, state):
-    if state:
-        x.pop("line", None)  # 판 뒤에는 매도 기준이 없다
-        x.update(state)
+def month(rec, mk, t):
+    """달이 바뀐 첫 거래일에 전달 마지막 거래일의 명단으로 교체하고, 담은 종목의 성적을 갱신한다."""
+    for i in range(1, t + 1):
+        d, e = mk.days[i - 1], mk.days[i]
+        if d[:7] == e[:7] or d < rec["start"] or any(b["d"] == d for b in rec["books"]) or not mk.daily[i - 1]:
+            continue
+        f, book = mk.base(i - 1), {"d": d, "e": e}
+        for k in SEG:
+            held = set(rec["books"][-1][k]) if rec["books"] else set()
+            # 산 날 거래가 없던 종목은 담지 못한 것으로 본다
+            got = [x["c"] for x in mk.choose(k, f, rec["members"][k], held) if x["k"] or num((mk.daily[i] or {}).get(x["c"], {}).get("Volume", 0)) > 0]
+            old = len(held - set(got)) if held else len(got)
+            book[k] = {c: 0 for c in got}
+            book[k + "_"] = {"turn": round(old / max(1, len(got)), 3)}
+        rec["books"].append(book)
+    at = {d: i for i, d in enumerate(mk.days)}
+    for i, bk in enumerate(rec["books"]):
+        nxt = rec["books"][i + 1] if i + 1 < len(rec["books"]) else None
+        if bk.get("done") or bk["e"] not in at:
+            continue
+        a, z = at[bk["e"]], at[nxt["e"]] if nxt else t
+        for k, (m, _, _) in SEG.items():
+            for c in bk[k]:
+                g = mk.grow(c, a, z)
+                bk[k][c] = bk[k][c] if g is None else round(g * 100, 2)
+            s = bk[k + "_"]
+            s["r"] = round(st.fmean(bk[k].values()) - s["turn"] * COST * 100, 2)
+            s["b"] = round((mk.idx[m][z] / mk.idx[m][a] - 1) * 100, 2)
+        bk["to"] = mk.days[z]
+        if nxt:
+            bk["done"] = 1
 
 
 def update(data, daily):
-    rec = {}
-    if os.path.exists(RECORD):
-        with open(RECORD, encoding="utf-8") as f:
-            rec = json.load(f)
+    seed = read(os.path.join(RESEARCH, "seed.json"))
+    rec = read(RECORD) if os.path.exists(RECORD) else {}
     before = json.dumps(rec)
-    if rec.get("v") != 2:  # 예전 네 가지 방식으로 남긴 기록은 그대로 보관
-        rec = {"v": 2, "days": [], "trades": [], "old": rec.get("live", [])}
+    if rec.get("v") != 3:  # 예전 방식으로 남긴 기록은 그대로 보관
+        rec = {"v": 3, "from": seed["from"], "members": seed["members"], "start": "2026-12-30", "books": [],
+               "old": {k: v for k, v in rec.items() if k != "now"}}
     if not data["provisional"]:  # 장중 잠정치로는 뽑지도, 성적을 매기지도 않는다
-        mk = Market(data, daily)
-        at, t = {d: i for i, d in enumerate(mk.days)}, len(mk.days) - 1
-        if daily[t] and (not rec["days"] or rec["days"][-1] < mk.days[t]):
-            s = mk.signals(t)
-            for k in METHODS:
-                # 같은 종목은 20거래일 안에 다시 세지 않는다
-                held = {x["c"] for x in rec["trades"] if x["m"] == k and x["d"] in at and t - at[x["d"]] < COOL}
-                rec["trades"] += [{"m": k, "c": c, "d": mk.days[t], "s": "wait"} for c in s[k] if c not in held]
-            rec["days"].append(mk.days[t])
-            # 최근 신호 목록: 기록을 시작하기 전 날짜도 같은 규칙으로 계산해 보여준다
-            recent, last = [], {}
-            for i in range(max(160, t - RECENT + 1), t + 1):
-                if daily[i] and mk.days[i] not in mk.odd:
-                    for c in (s if i == t else mk.signals(i))["breakout"]:
-                        if i - last.get(c, -99) >= COOL:
-                            recent.append({"c": c, "d": mk.days[i]})
-                            last[c] = i
-            rec["now"] = {"d": mk.days[t], **s, "recent": recent}
-        for x in rec["trades"]:
-            if x["s"] not in CLOSED and x["d"] in at:
-                renew(x, mk.follow(x["c"], at[x["d"]]))
-        for x in rec["now"]["recent"]:
-            if x["d"] in at:
-                renew(x, mk.follow(x["c"], at[x["d"]]))
+        mk, t = Market(data, daily, seed["seed"]), len(data["dates"]) - 1
+        if daily[t]:
+            month(rec, mk, t)
+            review(rec, mk, t)
+            f = mk.base(t)
+            risk, n = mk.risk(f)
+            now = {"d": mk.days[t], "n": n, "risk": risk}
+            for k in SEG:
+                held = set(rec["books"][-1][k]) if rec["books"] else set()
+                x = mk.choose(k, f, rec["members"][k], held)
+                now[k] = {"list": x, "out": sorted(held - {i["c"] for i in x})}
+            rec["now"] = now
     if json.dumps(rec) != before:
-        os.makedirs(os.path.dirname(RECORD), exist_ok=True)
-        with open(RECORD + ".tmp", "w", encoding="utf-8") as f:
-            json.dump(rec, f, ensure_ascii=False, indent=0)
-        os.replace(RECORD + ".tmp", RECORD)
+        write(RECORD, rec, indent=0)
     if not rec.get("now"):
         return
-    with open(HISTORY, encoding="utf-8") as f:
-        history = json.load(f)
-    pub = {"v": 2, "now": rec["now"], "history": history, "since": rec["days"][0],
-           "live": {k: summary([x for x in rec["trades"] if x["m"] == k]) for k in METHODS},
-           "trades": [x for x in rec["trades"] if x["s"] not in ("wait", "skip")][-300:]}
-    with open(OUT + ".tmp", "w", encoding="utf-8") as f:
-        json.dump(pub, f, ensure_ascii=False, separators=(",", ":"))
-    os.replace(OUT + ".tmp", OUT)
+    pub = {"v": 3, "now": rec["now"], "members": rec["members"], "since": rec["from"], "books": rec["books"],
+           "study": read(os.path.join(RESEARCH, "index350.json")), "risk": read(os.path.join(RESEARCH, "history.json"))["methods"]["risk"]}
+    write(OUT, pub, separators=(",", ":"))

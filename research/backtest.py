@@ -42,6 +42,7 @@ def panel(folder):
     parts = []
     for y in YEARS:
         d = pd.read_parquet(f"{folder}/m{y}.parquet", columns=cols)
+        d["Code"] = d.Code.str.zfill(6)  # 2000년 5월 이전 자료는 앞의 0이 빠져 있다
         parts.append(d[d.MarketId.isin(["STK", "KSQ"]) & (d.Code.str[-1] == "0") & (d.Close > 0)])  # 우선주 제외
     d = pd.concat(parts)
     d["Date"] = pd.to_datetime(d.Date).dt.strftime("%Y-%m-%d")
