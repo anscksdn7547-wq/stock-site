@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
@@ -65,7 +65,14 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site
+      # GitHub이 방금 올린 파일을 바로 찾지 못해 실패할 때가 있어, 잠시 뒤 한 번 더 해 본다
       - id: deploy
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
       # 후보가 새로 계산된 날에 한 번 텔레그램으로 보내고, 보낸 날을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 보낸다
       - continue-on-error: true
@@ -79,7 +86,7 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           RESEND: ${{ inputs.resend && '1' || '0' }}
-          SITE: ${{ steps.deploy.outputs.page_url }}
+          SITE: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
       # 후보 기록을 main에도 보관한다. records 브랜치가 지워져도 되살릴 수 있고,
       # 60일 동안 main에 변경이 없으면 GitHub이 예약 실행을 끄는데 그것도 막아 준다
       - continue-on-error: true
