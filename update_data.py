@@ -113,13 +113,19 @@ def krx(bld, **params):
         "User-Agent": "Mozilla/5.0 (compatible; daily-close-updater)",
         "Referer": "https://data.krx.co.kr/contents/MDC/MDI/outerLoader/index.cmd",
     })
-    with urllib.request.urlopen(req, timeout=40) as r:
-        text = r.read().decode("utf-8", "replace")
-    time.sleep(1)
-    try:
-        return json.loads(text)
-    except ValueError:
-        raise RuntimeError("KRX가 시세 대신 다른 응답을 보냈습니다: " + " ".join(text.split())[:120])
+    for wait in (5, 20, None):  # 가끔 오류 화면이 온다. 잠시 쉬었다가 두 번까지 다시 묻는다
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                text = r.read().decode("utf-8", "replace")
+            time.sleep(1)
+            return json.loads(text)
+        except ValueError:
+            why = "시세 대신 다른 응답: " + " ".join(text.split())[:80]
+        except OSError as e:
+            why = str(e)
+        if wait:
+            time.sleep(wait)
+    raise RuntimeError(f"{bld} {why}")
 
 
 def krx_indexes(until):
@@ -127,7 +133,12 @@ def krx_indexes(until):
     start = dt.date.fromisoformat(until) - dt.timedelta(days=14)
     out = []
     for market, kind in (("1", "001"), ("2", "001"), ("1", "028")):
-        j = krx("MDCSTAT00301", indIdx=market, indIdx2=kind, strtDd=f"{start:%Y%m%d}", endDd=until.replace("-", ""))
+        try:
+            j = krx("MDCSTAT00301", indIdx=market, indIdx2=kind, strtDd=f"{start:%Y%m%d}", endDd=until.replace("-", ""))
+        except RuntimeError:
+            if kind != "028":  # 코스피200 지수는 없어도 코스피로 대신 계산한다
+                raise
+            j = {}
         vals = {r["TRD_DD"].replace("/", "-"): tuple(num((r.get(k) or "").replace(",", "")) for k in ("OPNPRC_IDX", "CLSPRC_IDX")) for r in j.get("output", [])}
         out.append({d: v for d, v in vals.items() if v[1] > 0})
     if not out[0] or out[0].keys() != out[1].keys():
@@ -280,12 +291,13 @@ def build():
     today = now.date()
     src, ref = source_commit()
     BASE = RAW.format(ref)  # 한 번의 갱신은 같은 시점의 파일만 사용
-    if os.environ.get("FORCE_KRX") == "1":
-        src = None
     years = [today.year - 1, today.year]
     index = {k: load_index(s, years) for k, s in (("kospi", "ks11"), ("kosdaq", "kq11"), ("ks200", "ks200"))}
     kospi, kosdaq = index["kospi"], index["kosdaq"]
-    settled, direct = confirm_close(now, src, *index.values())
+    force = os.environ.get("FORCE_KRX") == "1"  # 시험용: 원본 자료가 있어도 KRX에서 받는다
+    settled, direct = confirm_close(now, None if force else src, *index.values())
+    if force and not settled:
+        settled, direct = confirm_close(now, src, *index.values())
     days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
     if not days:
         raise RuntimeError("지수 데이터를 받지 못했습니다.")
