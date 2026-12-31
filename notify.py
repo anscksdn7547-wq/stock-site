@@ -36,7 +36,7 @@ def call(token, method, **params):
     req = urllib.request.Request(f"{API}/bot{token}/{method}", json.dumps(params).encode(), {"Content-Type": "application/json"})
     for wait in (3, 15, None):
         try:
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=40) as r:
                 return json.load(r)["result"]
         except urllib.error.HTTPError as e:
             try:
@@ -74,7 +74,8 @@ def reveal(token, text):
 
 def find(token):
     """봇에게 가장 최근에 말을 건 사람의 대화 번호. 텔레그램은 하루 안의 말만 알려 준다"""
-    chats = [u["message"]["chat"] for u in call(token, "getUpdates", allowed_updates=["message"]) if "message" in u]
+    news = call(token, "getUpdates", allowed_updates=["message"], timeout=25)  # 새 말이 없으면 25초까지 기다린다
+    chats = [u["message"]["chat"] for u in news if "message" in u]
     return next((c["id"] for c in reversed(chats) if c["type"] == "private"), None)
 
 
