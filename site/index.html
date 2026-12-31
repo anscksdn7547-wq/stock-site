@@ -101,8 +101,12 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:28px 32px;margin-top:16px}#cards h3{border-top:2px solid var(--ink);padding-top:10px;word-break:keep-all}#cards ol{list-style:none;margin:6px 0 4px;padding:0}#cards li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:15px}#cards .nm{flex:1;min-height:42px}#cards li span{flex:none;text-align:right}
 #pm{margin:14px 0 18px}#v-picks .verdict{margin:0 0 6px}#v-picks h3{margin-top:30px}#v-picks .note{max-width:80ch;word-break:keep-all}
 #v-picks table{margin-top:8px}#v-picks :is(th,td){padding:8px;white-space:normal}#v-picks :is(th,td):nth-child(n){width:auto;text-align:right}#v-picks :is(th,td):first-child{text-align:left;word-break:keep-all}#v-picks td:nth-child(2) .nm{text-align:right}#v-picks details{margin-top:4px}summary::before{content:'▸';margin-right:8px;color:var(--sub)}details[open]>summary::before{content:'▾'}
-#pl{list-style:none;margin:8px 0 0;padding:0}#pl li{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(120px,34%);gap:2px 12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}#pl li>span:first-child{color:var(--sub);text-align:right}#pl p{margin:0;font-size:15px;color:var(--sub);word-break:keep-all}#pl .nm{min-height:32px}
-@container(max-width:560px){#pl li{grid-template-columns:24px minmax(0,1fr)}#pl .heat{grid-column:2}}
+.pl{list-style:none;margin:12px 0 0;padding:0}.pl li{display:grid;grid-template-columns:28px minmax(0,1fr) 132px minmax(100px,26%);gap:2px 14px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}.pl.two li{grid-template-columns:28px minmax(0,1fr) minmax(120px,34%)}.pl li>span:first-child{color:var(--sub);text-align:right}.pl p{margin:0;font-size:15px;color:var(--sub);word-break:keep-all}.pl .nm{min-height:32px}
+.since{font-size:14px;color:var(--sub);text-align:right}.since span{display:block;white-space:nowrap}.since b{font-weight:600}.tag{display:inline-block;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap}
+@container(max-width:640px){.pl li,.pl.two li{grid-template-columns:24px minmax(0,1fr) auto}.pl .heat,.pl.two .heat{grid-column:2/-1}.since{font-size:13px}}
+.why{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px;margin:8px 0 6px;font-variant-numeric:tabular-nums}.why i{position:relative;height:10px;background:linear-gradient(var(--axis),var(--axis)) center/1px 100% no-repeat}.why u{position:absolute;inset:0 auto 0 50%;background:var(--s1);border-radius:0 4px 4px 0}.why u.neg{inset:0 50% 0 auto;background:var(--sub);border-radius:4px 0 0 4px}.why b{font-weight:500;text-align:right}.why.share i{background:none}.why.share u{inset:0 auto 0 0}.why.share{max-width:520px}
+#v-picks .log :is(th,td):nth-child(n){text-align:left;vertical-align:top;word-break:keep-all}#v-picks .log td:nth-child(n) .nm{font-weight:400;min-height:0;display:inline;text-align:left}#v-picks .log:not(.sig) td:first-child{white-space:nowrap}@media(max-width:560px){#v-picks .log{font-size:13px}#v-picks .log :is(th,td){padding:8px 4px}#v-picks .log.sig :is(th,td):is(:nth-child(2),:nth-child(5)){display:none}}#v-picks .log.sig :is(th,td):is(:nth-child(3),:nth-child(4)){text-align:right;white-space:nowrap}
+.how{margin:8px 0 0;padding-left:22px;max-width:80ch;word-break:keep-all}.how li{margin-bottom:8px}
 #top{position:fixed;left:50%;translate:-50%;bottom:16px;z-index:3;border-radius:22px;padding:0 18px;box-shadow:0 2px 10px #0003}
 #htip{position:fixed;top:0;left:0;z-index:9}
 @container(max-width:1000px){#list.many .c-day{display:none}}
@@ -202,7 +206,7 @@ const load=o=>{if(!o)return;S={...clone(BASE),...o.S};S.conds=S.conds.filter(c=>
 const RISK={vol:'변동이 상위 10%',turn:'거래 과열이 상위 10%',day:'하루 15% 이상 급등'};
 let P=null;
 const n0=v=>Math.round(v).toLocaleString('ko-KR');
-const pc=(v,u='%')=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)>=1000?0:Math.abs(v)>=100?1:2)+u;
+const pc=(v,u='%',d=2)=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)>=1000?0:Math.abs(v)>=100?1:d)+u;
 const cl=v=>v>0?'up':v<0?'down':'';
 const won=v=>v>=10000?(v/10000).toLocaleString('ko-KR',{maximumFractionDigits:v>=1e5?0:1})+'조':v>=1?n0(v)+'억':v>0?'1억 미만':'0';
 const CHO='ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -349,7 +353,7 @@ function draw(box,ds,ser,kind,unit){
   let lo=Math.min(0,...all),hi=Math.max(0,...all);const pad=(hi-lo||1)*.06;if(lo<0)lo-=pad;hi+=pad;
   const n=ds.length,bw=(W-l-r)/n,x=i=>kind==='bar'?l+(i+.5)*bw:l+i/(n-1)*(W-l-r),y=v=>t+(hi-v)/(hi-lo)*(H-t-b),z=y(0);
   let g=ticks(lo,hi).map(v=>`<path d="M${l} ${y(v)}H${W-r}" stroke="var(${v===0?'--axis':'--line'})"/><text x="${l-6}" y="${y(v)+4}" text-anchor="end">${v>0?'+':v<0?'−':''}${Math.abs(v)}${unit==='%p'?'':'%'}</text>`).join('');
-  const k=Math.min(3,n-1);for(let i=0;i<=k;i++){const j=Math.round(i/k*(n-1));g+=`<text x="${x(j)}" y="${H-5}" text-anchor="${i===0?'start':i===k?'end':'middle'}">${+ds[j].slice(5,7)}/${+ds[j].slice(8)}</text>`}
+  const k=Math.min(3,n-1);for(let i=0;i<=k;i++){const j=Math.round(i/k*(n-1));g+=`<text x="${x(j)}" y="${H-5}" text-anchor="${i===0?'start':i===k?'end':'middle'}">${ds[j].length<5?ds[j]:md(ds[j])}</text>`}
   if(kind==='line')for(const s of[...ser].reverse()){if(s.v.every(v=>v==null))continue;const p=s.v.map((v,i)=>v==null?'':`${x(i).toFixed(1)} ${y(v).toFixed(1)}`).filter(Boolean);g+=`<path d="M${p.join('L')}" fill="none" stroke="var(${s.c})" stroke-width="${s===ser[0]?2.5:2}" ${s.dash?'stroke-dasharray="6 4"':''} stroke-linejoin="round" stroke-linecap="round"/>`}
   else if(kind==='area'){const f=ser[0].v.findIndex(v=>v!=null),p=ser[0].v.map((v,i)=>v==null?'':`${x(i).toFixed(1)} ${y(v).toFixed(1)}`).filter(Boolean).join('L');
     g=`<defs><clipPath id="cu"><rect x="0" y="0" width="${W}" height="${z}"/></clipPath><clipPath id="cd"><rect x="0" y="${z}" width="${W}" height="${H}"/></clipPath></defs>`+g;
@@ -357,7 +361,7 @@ function draw(box,ds,ser,kind,unit){
   else{const w=Math.max(1,Math.min(24,bw-Math.min(2,bw*.3)));ser[0].v.forEach((v,i)=>{if(v){const h=Math.max(1,Math.abs(y(v)-z)),q=Math.min(4,w/2,h),X=x(i)-w/2,s=v>0?-1:1;g+=`<path d="M${X} ${z}v${s*(h-q)}q0 ${s*q} ${q} ${s*q}h${w-2*q}q${q} 0 ${q} ${-s*q}v${-s*(h-q)}z" fill="var(${v>0?'--upf':'--downf'})"/>`}})}
   box.innerHTML=`<svg height="${H}" viewBox="0 0 ${W} ${H}" tabindex="0" role="img" aria-label="${esc(ser.map(s=>s.n+' '+pc(s.v[n-1],unit)).join(', '))}">${g}<path class="cx" d="" stroke="var(--sub)"/></svg><div class="tip" hidden></div>`;
   const svg=box.firstChild,tip=box.lastChild,cx=svg.querySelector('.cx');let cur=n-1;
-  const show=i=>{cur=i=Math.max(0,Math.min(n-1,i));cx.setAttribute('d',`M${x(i)} ${t}V${H-b}`);tip.innerHTML=ds[i]+ser.map(s=>`<br><i style="background:var(${s.c||(s.v[i]>=0?'--upf':'--downf')})"></i><b>${pc(s.v[i],unit)}</b> ${esc(s.n)}`).join('');tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.max(0,x(i)+12+tw>W?x(i)-12-tw:x(i)+12)+'px'};
+  const show=i=>{cur=i=Math.max(0,Math.min(n-1,i));cx.setAttribute('d',`M${x(i)} ${t}V${H-b}`);tip.innerHTML=ds[i]+ser.map(s=>`<br><i style="background:var(${s.c||(s.v[i]>=0?'--upf':'--downf')})"></i><b>${pc(s.v[i],unit)}</b> ${esc(s.n)}${s.t?'<br>'+s.t[i]:''}`).join('');tip.hidden=false;const tw=tip.offsetWidth;tip.style.left=Math.max(0,x(i)+12+tw>W?x(i)-12-tw:x(i)+12)+'px'};
   const hide=()=>{tip.hidden=true;cx.setAttribute('d','')};
   svg.onpointermove=svg.onpointerdown=e=>{const p=(e.clientX-svg.getBoundingClientRect().left-l)/(W-l-r);show(kind==='bar'?Math.floor(p*n):Math.round(p*(n-1)))};
   svg.onpointerleave=svg.onblur=hide;svg.onfocus=()=>{if(svg.matches(':focus-visible'))show(cur)};
@@ -375,6 +379,7 @@ function detail(){
   ${o.risk?`<p class="note">위험 신호: ${o.risk}</p>`:''}
   <div class="price"><b>${n0(o.price)}원</b><span class="${cl(o.day)}">당일 ${pc(o.day)}</span></div>
   <p class="verdict">${verdict}</p>
+  ${scoreBox(o)}
   <h3>하루하루 ${BN[bk]} 대비, ${PT()}</h3>
   <div id="big">${heat(o)}<div class="ends"><span>${D.dates[range()[0]].slice(5).replace('-','/')}</span>${range()[0]===n?'':`<span>${D.dates[n].slice(5).replace('-','/')}</span>`}</div></div>
   <h3>등락률 비교, ${short?'시세가 있는 '+ds[0]+'부터':lab}</h3>
@@ -462,44 +467,79 @@ function todayView(){
     const r=U.filter(o=>c.every(([k,a,b])=>o[k]!=null&&(a===''||o[k]>=a)&&(b===''||o[k]<=b))).sort((x,y)=>d*(x[k]-y[k])||y.cap-x.cap);
     return`<section><h3>${t}</h3><p class="note">${n0(r.length)}종목${k==='cap'&&r.length>6?', 시가총액이 큰 순':''}</p><ol>${r.slice(0,6).map(o=>`<li><button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>${m==='day'?'':f.day(o)}${f[m](o)}</li>`).join('')}</ol>${r.length?`<button data-all="${i}">목록에서 모두 보기</button>`:''}</section>`}).join('')}</div>`;
 }
-// ---------- 후보 찾기 ---------- 규칙과 기록은 picks.py, 과거 시험은 research/backtest.py
-const PICK={q150:['코스닥150','코스닥','1년 최고가에 가장 가까운 30종목입니다. 변동이나 거래 과열이 이 안에서 상위 10%인 종목은 뺍니다.',30],
-  k200:['코스피200','코스피200','시가총액 1·2위는 지수 비중만큼 늘 담되 한 종목에 10%를 넘기지 않고, 나머지 돈은 12개월 상승률(최근 1개월 제외)이 가장 높은 20종목에 나눕니다. 이 20종목에서는 변동이나 거래 과열이 상위 10%인 종목을 뺍니다.',20],
-  risk:['위험 신호','','변동이나 거래 과열이 상위 10%이거나, 하루에 15% 이상 급등한 종목입니다.']};
-let pick='q150';
+// ---------- 후보 찾기 ---------- 매일의 계산과 기록은 picks.py, 공식과 과거 시험은 research/daily.py
+const PICK={q150:['코스닥150','코스닥'],k200:['코스피200','코스피200'],risk:['위험 신호','']};
+let pick='q150',pickDraw=()=>{};
+// 총점(평균 0)을 평균 50점으로 바꿔 보여준다. 주제별 점수를 모두 더하면 총점이 된다
+const point=v=>Math.round(15*v),grade=v=>Math.max(0,Math.min(100,50+point(v))),sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v),r1=v=>Math.round(v*10)/10;
+const top1=()=>{const a=P?.v===4&&P.now[pick]?.all;return a?Object.keys(a).find(c=>a[c][0]===1):null};
+function scoreBox(o){
+  const k=['k200','q150'].find(k=>P?.v===4&&P.now[k].all[o.code]);if(!k)return'';
+  const a=P.now[k].all[o.code],v=a.slice(3).map(point),m=Math.max(15,...v.map(Math.abs));
+  return`<h3>후보 점수 ${grade(a[2])}점, ${PICK[k][0]} ${P.now[k].n}종목 중 ${a[0]}위</h3><div class="why">${P.themes.map((t,i)=>`<span>${t}</span><i><u class="${v[i]<0?'neg':''}" style="width:${Math.abs(v[i])/m*50}%"></u></i><b>${sign(v[i])}</b>`).join('')}</div><p class="note" style="margin-bottom:20px">평균인 50점에서 주제마다 더하고 뺀 점수입니다. ${md(P.now.d)} 종가 기준</p>`;
+}
 function pickView(){
-  const el=$('v-picks'),tabs=`<h2>후보 찾기</h2><p class="note">코스피200과 코스닥150 안에서, 과거에 지수를 이긴 조건으로 살펴볼 종목을 뽑습니다. 사라는 추천이 아니며, 앞으로도 지수를 이긴다는 보장은 없습니다.</p>
-  <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>`;
-  if(P?.v!==3){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
-  const N=P.now,z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c),sg=(v,u='%')=>`<td class="${cl(v)}">${pc(v,u)}</td>`,r1=v=>Math.round(v*10)/10;
-  const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60?heat(o,[z-59,z]):'';
+  const el=$('v-picks'),tabs=`<h2>후보 찾기</h2><p class="note">코스피200과 코스닥150 안에서 앞으로 지수보다 더 오를 가능성이 큰 종목을 공식으로 고르고, 장이 끝날 때마다 새로 계산합니다. 과거에 통했다고 앞으로도 통한다는 보장은 없습니다.</p>
+  <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>`;pickDraw=()=>{};
+  if(P?.v!==4){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
+  const N=P.now,z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c)||{code:c,name:c,c:[]},sg=(v,u='%',d=1)=>`<td class="${cl(v)}">${pc(v,u,d)}</td>`,num=(v,u='%')=>`<b class="${cl(v)}">${pc(v,u,1)}</b>`,p1=v=>pc(v,'%',1);
+  const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60&&o.c.length?heat(o,[z-59,z]):'';
   if(pick==='risk'){
-    const g=P.risk,row=(t,f)=>`<tr><td>${t}</td>${f(g.old)}${f(g.new)}</tr>`,L=Object.keys(N.risk).map(by).filter(Boolean).sort((a,b)=>b.cap-a.cap),bad=Object.values(g.years).filter(v=>v[3]<0).length,all=Object.keys(g.years).length;
+    const g=P.risk,row=(t,f)=>`<tr><td>${t}</td>${f(g.old)}${f(g.new)}</tr>`,L=Object.keys(N.risk).map(by).filter(o=>o.cap).sort((a,b)=>b.cap-a.cap),bad=Object.values(g.years).filter(v=>v[3]<0).length,all=Object.keys(g.years).length;
     el.innerHTML=`${tabs}<p class="verdict">이런 종목은 ${all}년 중 ${bad}년 동안 다른 종목보다 나빴습니다.</p>
-    <p class="note">${PICK.risk[2]} 사지 않는 것만으로 도움이 됐다는 뜻이고, 앞으로 반드시 떨어진다는 뜻은 아닙니다.</p>
-    <table><thead><tr><th>신호가 나온 뒤 20거래일</th><th>2014~2022년</th><th>2023~2026년</th></tr></thead><tbody>${row('평균 수익률',x=>sg(x.avg))}${row('전체 평균 대비',x=>sg(x.base,'%p'))}${row('지수 대비',x=>sg(x.ex,'%p'))}${row('오른 종목 비율',x=>`<td>${x.win}%</td>`)}</tbody></table>
+    <p class="note">변동이나 거래 과열이 상위 10%이거나, 하루에 15% 이상 급등한 종목입니다. 사지 않는 것만으로 도움이 됐다는 뜻이고, 앞으로 반드시 떨어진다는 뜻은 아닙니다.</p>
+    <table><thead><tr><th>신호가 나온 뒤 20거래일</th><th>2014~2022년</th><th>2023~2026년</th></tr></thead><tbody>${row('평균 수익률',x=>sg(x.avg,'%',2))}${row('전체 평균 대비',x=>sg(x.base,'%p',2))}${row('지수 대비',x=>sg(x.ex,'%p',2))}${row('오른 종목 비율',x=>`<td>${x.win}%</td>`)}</tbody></table>
     <details><summary>연도별 결과 보기</summary><table><thead><tr><th>연도</th><th>건수</th><th>지수 대비</th><th>전체 평균 대비</th></tr></thead><tbody>${Object.entries(g.years).map(([y,v])=>`<tr><td>${y}</td><td>${n0(v[0])}</td>${sg(v[2],'%p')}${sg(v[3],'%p')}</tr>`).join('')}</tbody></table></details>
     <div class="head" style="margin-top:28px"><h3 style="margin:0">${md(N.d)} 위험 신호 ${L.length}종목</h3><button id="norisk">목록에서 모두 빼고 보기</button></div>
     <p class="note">코스피·코스닥 전체에서 시가총액 1,000억 원과 평균 거래대금 10억 원 이상인 ${n0(N.n)}종목을 살폈습니다. 시가총액이 큰 순입니다.</p>
-    <ol id="pl">${L.slice(0,40).map((o,i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${o.risk}</p></div>${strip(o)}</li>`).join('')}</ol>${L.length>40?`<p class="note" style="margin-top:10px">나머지 ${L.length-40}종목은 종목 목록에서 이름 아래에 ‘위험 신호’로 표시됩니다.</p>`:''}`;return}
-  const [T,I,how,size]=PICK[pick],q=P.study.seg[pick],R=q.rule,W=q.walk,Q=N[pick],q1=pick==='q150',B=P.books,last=R.spans.at(-1);
-  const L=Q.list.map(x=>[by(x.c),x]).filter(x=>x[0]),out=Q.out.map(by).filter(Boolean),bk=B.at(-1);
-  const why=x=>x.b?`시가총액 상위. 비중 ${r1(x.w)}%`:q1?(x.v>=100?'1년 최고가':`1년 최고가보다 ${r1(100-x.v)}% 아래`):`12개월 상승률 ${pc(x.v)}. 비중 ${r1(x.w)}%`;
-  const cmp=(t,r,b,k)=>`<tr><td>${t}</td>${sg(r)}${sg(b)}${sg(r1(r-b),'%p')}${q1?sg(k):''}</tr>`,th=t=>`<thead><tr><th>${t}</th><th>조건</th><th>${I}</th><th>차이</th>${q1?'<th>코스피</th>':''}</tr></thead>`;
-  const live=B.filter(b=>b.to);
-  el.innerHTML=`${tabs}<p class="verdict">2000년부터 ${R.of}년 중 ${R.won}년은 ${I} 지수를 이겼고, ${R.of-R.won}년은 졌습니다.</p>
-  <p class="note">한 해 평균 <b class="${cl(R.r)}">${pc(R.r)}</b>, ${I} 지수는 <b class="${cl(R.b)}">${pc(R.b)}</b>였습니다. ${q1?`다만 2023년 이후에는 ${pc(last[2])}로, 코스피(${pc(last[4])})보다는 낮았습니다.`:`2023년 이후에는 ${pc(last[2])}로, 지수(${pc(last[3])})${last[2]>last[3]?'보다 높았습니다':'에 졌습니다'}.`}</p>
-  <h3>${T} 후보 ${L.length}종목</h3><p class="note">${how} ${md(N.d)} 종가 기준입니다.${bk?` ${md(bk.e)}에 고른 종목은 ${size*1.5}위 안에 있으면 그대로 둡니다.`:''}</p>
-  <ol id="pl">${L.map(([o,x],i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${why(x)}${bk?x.k?'. 보유 중':'. 새 후보':''}${o.risk?`. <span class="down">위험 신호: ${o.risk}</span>`:''}</p></div>${strip(o)}</li>`).join('')}</ol>
-  ${out.length?`<p class="note" style="margin-top:10px">이번 달 담았지만 지금 명단에서 빠진 종목: ${out.map(name).join(', ')}</p>`:''}
-  <h3>시험한 방법</h3><p class="note">매달 마지막 거래일의 명단대로 다음 거래일 시가에 교체하고, ${q1?`${size}종목에 같은 금액씩 나눕니다`:'위에 적은 비중대로 나눕니다. 초대형주가 지수를 끌고 간 해에 많이 지던 것을 줄이려고 1·2위를 함께 담습니다'}. 한 달에 평균 ${R.turn}%가 바뀝니다. 몇 종목만 골라 사면 아래 성적과 달라집니다.</p>
-  <h3>과거 비교</h3><table class="cmp">${th('한 해 평균')}<tbody>${R.spans.map(([a,b,...v])=>cmp(`${a}~${b}년`,...v)).join('')}</tbody></table>
-  <p class="note" style="margin-top:6px">상장폐지된 종목을 포함하고 수수료·세금 등 왕복 ${(P.study.cost*100).toFixed(1)}%를 뺐습니다. 배당은 넣지 않았습니다. 가장 크게 떨어졌을 때는 최고점보다 ${-R.dd}% 줄었습니다.</p>
-  <details><summary>연도별 결과 보기</summary><table class="cmp">${th('연도')}<tbody>${Object.entries(R.years).reverse().map(([y,v])=>cmp(y,...v)).join('')}</tbody></table></details>
-  <h3>이 성적을 얼마나 믿을 수 있나</h3><p class="note">위 조건은 과거 결과를 다 보고 고른 것이라 성적이 실제보다 좋게 나옵니다. 그래서 2005년부터 해마다 그 전까지의 자료로만 조건을 고르게 해 봤습니다. 결과는 한 해 평균 <b class="${cl(W.r)}">${pc(W.r)}</b>, ${I} 지수 <b class="${cl(W.b)}">${pc(W.b)}</b>이고, ${W.of}년 중 ${W.won}년을 이겼습니다. ${q1?'이렇게 해도 코스닥 지수보다는 뚜렷하게 나았습니다.':'이긴 해가 절반 정도라서 우연일 가능성도 있습니다. 코스닥150 쪽보다 근거가 약합니다.'}</p>
-  <details><summary>조건을 바꿔 본 결과</summary><table class="cmp"><thead><tr><th>바꾼 점</th><th>이 조건</th><th>${I}</th><th>이긴 해</th></tr></thead><tbody>${Object.entries(q.tests).map(([k,v])=>`<tr><td>${k}</td>${sg(v[0])}${sg(v[1])}<td>${v[3]}년 중 ${v[2]}년</td></tr>`).join('')}<tr><td>고르지 않고 ${T} 전체를 같은 금액씩</td>${sg(q.all)}${sg(R.b)}<td></td></tr></tbody></table></details>
-  <p class="note" style="margin-top:10px">과거 편입 명단은 구할 수 없어 거래소의 선정 방식(시가총액과 거래대금)대로 다시 만든 것입니다. 지금 명단도 같은 방식이라 실제 ${T}과 몇 종목 다를 수 있습니다.</p>
-  <h3>실제 기록</h3>${live.length?`<table><thead><tr><th>담은 날</th><th>이 조건</th><th>${I==='코스피200'?'코스피':I}</th><th>차이</th></tr></thead><tbody>${[...live].reverse().map(b=>{const s=b[pick+'_'];return`<tr><td>${b.e.replaceAll('-','.')}${b.done?'':' (진행 중)'}</td>${sg(s.r)}${sg(s.b)}${sg(Math.round((s.r-s.b)*100)/100,'%p')}</tr>`}).join('')}</tbody></table><p class="note" style="margin-top:6px">담은 날 종가부터 계산하고 교체 비용을 뺐습니다.</p>`:'<p class="note">2027년 1월 첫 거래일에 처음 담고, 그때부터 지수와 비교한 결과를 달마다 남깁니다.</p>'}`;
+    <ol class="pl two">${L.slice(0,40).map((o,i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${o.risk}</p></div>${strip(o)}</li>`).join('')}</ol>${L.length>40?`<p class="note" style="margin-top:10px">나머지 ${L.length-40}종목은 종목 목록에서 이름 아래에 ‘위험 신호’로 표시됩니다.</p>`:''}`;return}
+  const[T,I]=PICK[pick],Q=N[pick],B=P.seg[pick],ST=P.study,R=ST.seg[pick],U=ST.unseen,C=(ST.cost*100).toFixed(1),q1=pick==='q150';
+  const at=c=>Q.all[c]?.[0]??999,L=[...Object.keys(Q.at).filter(c=>!Q.out.includes(c)),...Q.in].sort((a,b)=>at(a)-at(b)),names=a=>a.map(by).map(name).join(', ')||'<span class="note">–</span>';
+  const why=a=>P.themes.map((t,i)=>[t,point(a[3+i])]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([t,p])=>`${t} +${p}`).join(', ');
+  const since=c=>{const a=Q.at[c],first=N.d===P.live;return a&&!first?`<div class="since"><span>${md(a[0])}부터 ${num(a[1])}</span><span>지수보다 ${num(r1(a[1]-a[2]),'%p')}</span></div>`:`<div class="since"><span>다음 거래일${a?'':' 시가'}부터</span></div>`};
+  const row=c=>{const o=by(c),a=Q.all[c],w=a?.[1],out=Q.out.includes(c);return`<li><span>${a?a[0]:'–'}</span><div>${name(o)}${Q.in.includes(c)?' <b class="tag">새 후보</b>':''}<p>${a?`${grade(a[2])}점. ${out?'':why(a)}${w?`${out?'':'. '}전날 ${w}위`:''}`:'거래정지 등으로 순위에서 빠짐'}${o.risk?`. <span class="down">위험 신호: ${o.risk}</span>`:''}</p></div>${since(c)}${strip(o)}</li>`};
+  const cmp=(t,r,b,k)=>`<tr><td>${t}</td>${sg(r)}${sg(b)}${sg(r1(r-b),'%p')}${q1?sg(k):''}</tr>`,th=t=>`<thead><tr><th>${t}</th><th>후보</th><th>${I}</th><th>차이</th>${q1?'<th>코스피</th>':''}</tr></thead>`;
+  const half=R.tests['지수가 200일 평균 아래면 절반만 투자'],Y=Object.entries(R.years),bad=Y.filter(([,v])=>v[0]<0),K=R.picks,core=Object.entries(Q.core).map(([c,w])=>`${esc(by(c).name)} ${r1(w)}%`).join(', '),live=B.nav,done=[...B.done].reverse(),last=live.at(-1);
+  const log=[...B.log].reverse(),lg=x=>`<tr><td>${md(x.d)}</td><td>${names(x.in)}</td><td>${names(x.out)}</td><td>${names(x.top)}</td></tr>`,lt=a=>`<table class="log"><thead><tr><th>날짜</th><th>새 후보</th><th>빠진 종목</th><th>1~3위</th></tr></thead><tbody>${a.map(lg).join('')}</tbody></table>`;
+  const LS=ST.learned,sum=Object.values(LS.themes).reduce((a,b)=>a+b,0),lv=v=>`<td>${point(v)?sign(point(v)):0}점</td>`;
+  const dir=q=>{const d=q[4]-q[0],m=Math.max(...q)-Math.min(...q);return m<.03?'거의 없음':Math.abs(d)>=.6*m?(d>0?'높을수록 좋음':'낮을수록 좋음'):q[2]>=Math.max(q[0],q[4])?'중간이 좋음':d>0?'높으면 좋고 중간은 나쁨':'낮으면 좋고 중간은 나쁨'};
+  const sig=a=>`<table class="log sig"><thead><tr><th>보는 것</th><th>주제</th><th>낮은 20%</th><th>높은 20%</th><th>방향</th></tr></thead><tbody>${a.map(([t,d,v,...q])=>`<tr><td>${d}</td><td>${t}</td>${lv(q[0])}${lv(q[4])}<td>${dir(q)}</td></tr>`).join('')}</tbody></table>`;
+  el.innerHTML=`${tabs}<p class="verdict">${md(N.d)} 종가 기준 후보는 ${L.length}종목입니다. ${Q.in.length?`새로 ${Q.in.length}종목이 들어${Q.out.length?`오고 ${Q.out.length}종목이 빠집니다`:'옵니다'}.`:Q.out.length?`${Q.out.length}종목이 빠집니다.`:'종목은 전날과 같고 순위만 바뀌었습니다.'}</p>
+  <p class="note">다음 거래일 시가부터 적용합니다. ${P.in}위 안에 들면 후보가 되고 ${P.out}위 밖으로 밀리면 빠집니다. 점수는 ${T} 평균이 50점입니다. ${core?`시가총액 1·2위(${core})는 순위와 상관없이 지수에서 차지하는 비중만큼, 한 종목 최대 ${ST.cap*100}%까지 함께 담고, 나머지는 후보마다 ${r1(Q.each)}%씩`:`한 종목에 ${r1(Q.each)}%씩`} 똑같이 나누는 것을 기준으로 성적을 셉니다.</p>
+  <ol class="pl">${L.map(row).join('')}</ol>
+  ${Q.out.length?`<h3>빠지는 종목</h3><ol class="pl">${Q.out.map(row).join('')}</ol>`:''}
+  <h3>날마다 바뀐 내용</h3>${lt(log.slice(0,8))}${log.length>8?`<details><summary>이전 내용 더 보기</summary>${lt(log.slice(8))}</details>`:''}
+  ${B.log[0].d<=P.live?`<p class="note" style="margin-top:6px">${md(P.live)}까지는 공식을 확정하기 전 날짜라, 지금의 편입 명단과 같은 공식으로 거슬러 계산한 목록입니다.</p>`:''}
+  <h3>실제 기록</h3>${live.length>1?`<p class="note">${md(P.live)} 종가부터 ${num(r1(last[1]/live[0][1]*100-100))}, ${I} 지수는 ${num(r1(last[2]/live[0][2]*100-100))}입니다. 사고판 비용을 뺐고, 한 번 남긴 기록은 고치지 않습니다.</p><div class="leg"><span><i style="background:var(--s1)"></i>후보</span><span><i style="background:var(--s2)"></i>${I}</span></div><div class="chart" id="pnav"></div>${done.length?`<details><summary>끝난 후보 ${done.length}건 보기</summary><table class="cmp"><thead><tr><th>종목</th><th>기간</th><th>수익률</th><th>지수 대비</th></tr></thead><tbody>${done.map(x=>`<tr><td>${name(by(x.c))}</td><td>${md(x.d)}~${md(x.x)}</td>${sg(x.r)}${sg(r1(x.r-x.i),'%p')}</tr>`).join('')}</tbody></table></details>`:''}`:`<p class="note">${md(P.live)} 다음 거래일부터 날마다 쌓입니다. 위 후보를 그대로 따라 했을 때의 수익률을 지수와 비교해 남기고, 한 번 남긴 기록은 고치지 않습니다.</p>`}
+  <h3>과거 성적</h3><p class="verdict" style="margin:4px 0 6px">${R.of}년 중 ${R.won}년은 ${I} 지수를 이겼습니다. 한 해 평균 ${num(R.r)}, 지수는 ${num(R.b)}입니다.</p>
+  <p class="note">2005년부터 해마다 그 전까지의 자료로만 공식을 배우게 하고, 배우지 않은 다음 한 해의 종목을 고르게 한 결과입니다. 수수료·세금 등 왕복 ${C}%를 뺐고, 상장폐지된 종목도 넣었습니다. 배당은 뺐습니다.</p>
+  <p class="note" style="margin-top:14px"><b>해마다 ${I} 지수보다 더 번 정도 (%p)</b></p><div class="chart" id="pyear"></div>
+  <p class="note"><b>돈을 잃은 해도 ${bad.length}년 있습니다.</b> ${bad.map(([y,v])=>`${y}년 ${p1(v[0])}(지수 ${p1(v[1])})`).join(', ')}. 가장 크게 떨어졌을 때는 최고점보다 ${-R.dd}% 줄었습니다. 지수를 이겨도 시장이 무너지면 함께 떨어집니다.${half?` ${I} 지수가 200일 평균보다 낮은 동안 절반만 투자했다면 이 하락은 ${-half[4]}%, 한 해 평균은 ${p1(half[0])}였습니다.`:''}</p>
+  <table class="cmp" style="margin-top:12px">${th('한 해 평균')}<tbody>${R.spans.map(([a,b,...v])=>cmp(`${a}~${b}년`,...v)).join('')}</tbody></table>
+  <details><summary>연도별 결과 보기</summary><table class="cmp">${th('연도')}<tbody>${[...Y].reverse().map(([y,v])=>cmp(y,...v)).join('')}</tbody></table></details>
+  <details><summary>후보 한 건마다의 결과 보기 (${n0(K.n)}건)</summary><table><tbody>${[['지수를 이긴 후보',K.beat+'%'],['수익이 난 후보',K.up+'%'],['평균 수익률',p1(K.avg)],['같은 기간 지수 평균',p1(K.idx)],['지수를 이겼을 때 평균 차이',pc(K.win,'%p',1)],['지수에 졌을 때 평균 차이',pc(K.lose,'%p',1)],['후보로 머문 기간',`${K.days[0]}~${K.days[2]}거래일이 절반, 가운데 값 ${K.days[1]}거래일`],['하루에 바뀌는 종목',`평균 ${R.chg}종목, 바뀐 날 ${R.busy}%`]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table></details>
+  <h3>얼마나 믿을 수 있나</h3>${pickTrust(pick,ST,sg,I,p1)}
+  <h3>공식 설명</h3><ol class="how"><li><b>57가지를 잽니다.</b> 종목마다 1년 추세, 변동, 거래, 밤사이와 장중 움직임, 회사 크기 등을 시세만으로 계산하고, ${T} 안에서 몇 등인지로 바꿉니다.</li>
+  <li><b>과거에서 배운 점수를 매깁니다.</b> 2000년부터 비슷한 등수였던 종목이 그 뒤 2주~3개월 동안 다른 종목보다 더 올랐는지를 배운 24개 모형의 평균입니다. 추세만 보지 않고, 예를 들어 추세가 좋아도 너무 심하게 흔들리면 점수를 깎습니다.</li>
+  <li><b>1년 추세 점수를 절반 비중으로 더합니다.</b> 잠깐 눌린 종목만 골라 하루 이틀 만에 바뀌는 것을 막고, 늦게 따라 사도 차이가 작아지게 합니다.</li>
+  <li><b>${P.in}위 안에 들면 넣고 ${P.out}위 밖으로 밀리면 뺍니다.</b> 순위가 조금 흔들릴 때마다 사고파는 비용을 줄이려는 간격입니다.${q1?'':` 시가총액 1·2위는 지수를 좌우하므로 최대 ${ST.cap*100}%씩 따로 담습니다.`}</li></ol>
+  <p class="note" style="margin:14px 0 6px">점수에 영향을 주는 정도</p><div class="why share">${Object.entries(LS.themes).map(([t,v])=>`<span>${t}</span><i><u style="width:${v/Math.max(...Object.values(LS.themes))*100}%"></u></i><b>${Math.round(v/sum*100)}%</b>`).join('')}</div>
+  <p style="margin:22px 0 0;max-width:80ch;word-break:keep-all"><b>한마디로, 1년 동안 꾸준히 오르며 지수를 이겨 왔지만 최근 1주는 쉬고 있고, 거래와 변동이 과열되지 않았으며, 주식 수를 늘리지 않은 종목을 높게 봅니다.</b></p>
+  <p class="note">영향이 큰 신호 10가지입니다. 점수는 그 값이 낮은 쪽 20% 종목과 높은 쪽 20% 종목이 평균보다 더 받거나 덜 받은 점수입니다.</p>${sig(LS.signals.slice(0,10))}
+  <details><summary>나머지 ${LS.signals.length-10}가지 보기</summary>${sig(LS.signals.slice(10))}</details>`;
+  pickDraw=()=>{if(!$('pyear')?.clientWidth)return;draw($('pyear'),Y.map(v=>v[0]),[{n:`${I} 지수 대비`,v:Y.map(([,v])=>r1(v[0]-v[1])),t:Y.map(([,v])=>`후보 ${p1(v[0])}, 지수 ${p1(v[1])}`)}],'bar','%p');
+    if($('pnav'))draw($('pnav'),live.map(v=>v[0]),[{n:'후보',c:'--s1',v:live.map(v=>(v[1]/live[0][1]-1)*100)},{n:I,c:'--s2',v:live.map(v=>(v[2]/live[0][2]-1)*100)}],'line','%')};pickDraw();
+}
+function pickTrust(k,S,sg,I,p1){
+  const U=S.unseen,R=S.seg[k],q=k==='q150',late=R.tests['사흘 늦게 따라 삼'],rows=q?[['next_kosdaq','코스닥 151~320위 종목'],['old_q150','코스닥150에 해당하는 종목']]:[['next_kospi','코스피 201~320위 종목'],['old_k200','코스피200에 해당하는 종목']];
+  return`<p class="note">공식을 확정한 뒤, 만드는 동안 한 번도 열어 보지 않은 자료로 딱 한 번 채점했습니다. ${q?'1990년대는 3년뿐이고 1999년 한 해의 급등이 결과를 좌우해 참고만 할 수준입니다.':'1990년대는 4년뿐이라 참고만 할 수준입니다.'}</p>
+  <table class="cmp"><thead><tr><th>처음 열어 본 자료</th><th>후보</th><th>${I}</th><th>고르지 않고 모두</th><th>이긴 해</th></tr></thead><tbody>${rows.filter(r=>U?.[r[0]]).map(([a,t])=>{const u=U[a];return`<tr><td>${Object.keys(u.years)[0]}~${u.to.slice(0,4)}년 ${t}</td>${sg(u.r)}${sg(u.b)}${sg(u.all)}<td>${u.won}/${u.of}</td></tr>`}).join('')}</tbody></table>
+  <p style="margin:18px 0 0"><b>앞으로의 성적은 과거보다 낮을 수 있습니다</b></p><ul class="how">
+  <li>방법을 고르는 동안 2005~2026년 성적을 여러 번 확인했습니다. 배우지 않은 해로만 채점했어도 과거 성적이 실제 실력보다 좋게 나왔을 수 있습니다.</li>
+  ${late?`<li>늦게 따라 할수록 차이가 줄어듭니다. 사흘 늦게 사고팔면 한 해 평균이 ${p1(R.r)}에서 ${p1(late[0])}로 낮아졌습니다.</li>`:''}
+  <li>과거의 편입 명단은 공개된 자료가 없어 선정 방식대로 다시 만들었습니다. ${P.since===P.live?`지금은 ${md(P.since)}의 실제 명단을 쓰고, 6월과 12월에 같은 방식으로 바꿉니다.`:'실제 명단과 몇 종목 다를 수 있습니다.'}</li>
+  <li>지금 공식은 ${S.to.slice(0,4)}년까지의 자료로 배웠습니다. 해마다 새로 배우는 것을 전제로 시험했습니다.${S.aged?` 새로 배우지 않고 3년을 묵혀 쓰면 한 해 평균이 ${p1(S.aged[k][0])}에서 ${p1(S.aged[k][1])}로 낮아졌습니다(2009년 이후).`:''}</li></ul>
+  <details><summary>조건을 바꿔 본 결과</summary><table class="cmp"><thead><tr><th>바꾼 점</th><th>후보</th><th>${I}</th><th>이긴 해</th><th>최대 하락</th></tr></thead><tbody>${Object.entries({'지금 공식':[R.r,R.b,R.won,R.of,R.dd],...R.tests}).map(([t,v])=>`<tr><td>${t}</td>${sg(v[0])}${sg(v[1])}<td>${v[2]}/${v[3]}</td><td>${pc(v[4],'%',0)}</td></tr>`).join('')}</tbody></table></details>`;
 }
 const VIEW={list,picks:pickView,sectors:sectorView,compare:compareView,today:todayView};
 const paint=()=>{if(D)VIEW[view]()};
@@ -510,7 +550,7 @@ function setView(v,hash=true){
   document.querySelectorAll('.filters .row').forEach(r=>{if(r.id!=='conds')r.classList.toggle('off',[...r.children].every(c=>c.classList.contains('off')))});
   document.querySelector('.filters').hidden=v==='picks';$('main').classList.toggle('solo',v==='sectors'||v==='compare');$('detail').classList.remove('open');document.body.classList.remove('lock');
   if(hash)try{location.hash=v}catch{}
-  if(v==='picks'&&P&&auto&&wide()){const c=P.v===3&&P.now[pick]?.list?.[0]?.c;if(c&&A.some(o=>o.code===c)){sel=c;detail()}}
+  if(v==='picks'&&auto&&wide()){const c=top1();if(A.some(o=>o.code===c)){sel=c;detail()}}
   paint();if(v!=='sectors'&&v!=='compare')charts();
 }
 const byInd=i=>{S.ind=D.industries[i];S.q='';S.vs='all';favOnly=false;$('fav').setAttribute('aria-pressed',false);setView('list');change(false);$('main').scrollIntoView()};
@@ -556,7 +596,7 @@ $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)setView(t)};
 $('indchip').onclick=()=>{S.ind='';change(false)};
 $('v-sectors').onclick=e=>{const i=e.target.closest('[data-i]'),r=e.target.closest('[data-r]');if(i)byInd(i.dataset.i);else if(r){rsort=r.dataset.r;sectorView();$('rs').querySelector(`[data-r="${rsort}"]`).focus()}};
 $('v-today').onclick=e=>{const o=e.target.closest('[data-o]'),a=e.target.closest('[data-all]');if(o)openIn(o.dataset.o);else if(a){const[,c,k,d]=DAY[a.dataset.all];S={...clone(BASE),mkt:S.mkt,bench:S.bench,x:S.x,cols:S.cols,cmp:S.cmp,conds:clone(c),sort:k,dir:d};favOnly=false;$('fav').setAttribute('aria-pressed',false);setView('list');change()}};
-$('v-picks').onclick=e=>{const o=e.target.closest('[data-o]'),m=e.target.closest('[data-m]');if(o)openIn(o.dataset.o);else if(e.target.id==='norisk'){if(!S.x.includes(16))S.x.push(16);setView('list');change(false)}else if(m){pick=m.dataset.m;pickView();$('pm').querySelector(`[data-m="${pick}"]`).focus()}};
+$('v-picks').onclick=e=>{const o=e.target.closest('[data-o]'),m=e.target.closest('[data-m]');if(o)openIn(o.dataset.o);else if(e.target.id==='norisk'){if(!S.x.includes(16))S.x.push(16);setView('list');change(false)}else if(m){pick=m.dataset.m;setView('picks',false);$('pm').querySelector(`[data-m="${pick}"]`).focus()}};
 $('cmp').onclick=e=>{const o=e.target.closest('[data-o]'),x=e.target.closest('[data-rm]'),m=e.target.closest('#cm button');if(o)openIn(o.dataset.o);else if(x){toggleCmp(x.dataset.rm);compareView();detail()}else if(m){cmode=m.dataset.v;compareView();$('cm').querySelector(`[data-v="${cmode}"]`).focus()}};
 const hits=()=>{const q=norm($('cq').value),h=$('hits');if(!q||!D){h.hidden=true;return[]}
   const isCho=[...q].every(c=>CHO.includes(c)),r=A.filter(o=>!(S.cmp||[]).includes(o.code)&&(isCho?o.cho.includes(q):o.key.includes(q)||o.code.toLowerCase().startsWith(q))).sort((a,b)=>(b.key===q)-(a.key===q)||b.cap-a.cap).slice(0,7);
@@ -572,7 +612,7 @@ const hover=e=>{const h=e.target.closest?.('.heat[data-h]'),t=$('htip'),m=e.targ
   t.innerHTML=`${D.dates[i]}<br>`+(v==null?'시세 없음':`<b class="${cl(v)}">${pc(v,'%p')}</b> ${BN[bench(o)]} 대비<br>${esc(o.name)} ${pc(chg(o.c,i))}, ${BN[bench(o)]} ${pc(chg(D[bench(o)],i))}`);
   t.hidden=false;t.style.left=Math.max(4,Math.min(innerWidth-t.offsetWidth-4,e.clientX-t.offsetWidth/2))+'px';t.style.top=(b.top-t.offsetHeight-6<4?b.bottom+6:b.top-t.offsetHeight-6)+'px'};
 addEventListener('pointermove',hover);addEventListener('pointerdown',hover);addEventListener('scroll',()=>{$('htip').hidden=true},true);
-addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;document.body.classList.toggle('lock',!wide()&&$('detail').classList.contains('open'));if(wide()&&!sel&&R[0]){sel=R[0].code;paint();detail()}else{charts();if(view==='sectors')sectorView();if(view==='compare')cmpDraw()}}});
+addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;document.body.classList.toggle('lock',!wide()&&$('detail').classList.contains('open'));if(wide()&&!sel&&R[0]){sel=R[0].code;paint();detail()}else{charts();if(view==='sectors')sectorView();if(view==='compare')cmpDraw();if(view==='picks')pickDraw()}}});
 
 async function get(){
   const pk=fetch('picks.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""매일 갱신하는 후보 공식 만들기와 검증 (코스피200·코스닥150). 결과: daily.json, model.json, seed.json.gz
+"""매일 갱신하는 후보 공식 만들기와 검증 (코스피200·코스닥150). 결과: daily.json, model.json, seed.json.gz, start.json
 
 준비: pip install numpy pandas pyarrow numba lightgbm
 실행: python3 research/daily.py <자료 폴더> <작업 폴더> [--open]   (코어 4개로 약 25분. --open 은 마지막 채점까지. 끝낸 단계는 건너뛴다)
 자료 폴더: 1995~2026년 marcap-YYYY.parquet → mYYYY.parquet (FinanceData/marcap, 상장폐지 종목 포함),
           year_ks11·year_kq11·year_ks200/YYYY.csv → ks11-YYYY.csv 등 (FinanceData/fdr_krx_data_cache)
+          members.json {"d": 날짜, "k200": [코드], "q150": [코드]} 실제 편입 명단. 사이트 기록을 처음부터 새로 시작할 때만 필요하다
 
 공식
 1. 신호: 종목마다 시세만으로 57가지 신호를 만들고, 그날 같은 지수의 편입 종목 안에서의 순위(0~250)로 바꾼다.
@@ -301,19 +302,20 @@ def learn(a):
 
 
 def predict(a):
-    """모형 i의 점수. year가 있으면 모든 날을 그 해 모형으로, 없으면 해마다 그 해 모형으로"""
+    """모형 i의 점수. only가 있으면 모든 날을 그 해 모형으로, 없으면 해마다 그 해 모형으로 (age: 모형을 몇 해 묵혀 쓰는지)"""
     import lightgbm as lgb
-    work, src, g, i, only = a
-    if not os.path.exists(f"{src}/X{g}.npy") or os.path.exists(f"{src}/P{g}-{i}.npy"):
+    work, src, g, i, only, age = (*a, 0)[:6]
+    path = f"{src}/P{g}-{i}.npy" if not age else f"{src}/old{age}-{g}-{i}.npy"
+    if not os.path.exists(f"{src}/X{g}.npy") or os.path.exists(path):
         return
     X, t = np.load(f"{src}/X{g}.npy", mmap_mode="r"), np.load(f"{src}/tj{g}.npy")[0]
     days = np.load(f"{src}/meta.npz")["days"]
     out = np.full(len(t), np.nan)
-    for v in [only] if only else range(FIRST, LAST + 1):
+    for v in [only] if only else range(FIRST + age, LAST + 1):
         a, z = (0, len(t)) if only else np.searchsorted(t, np.searchsorted(days, [f"{v}-01-01", f"{v + 1}-01-01"]))
         if z > a:
-            out[a:z] = lgb.Booster(model_file=f"{work}/tree{i}-{v}.txt").predict(np.asarray(X[a:z]), num_threads=1)
-    np.save(f"{src}/P{g}-{i}.npy", out)
+            out[a:z] = lgb.Booster(model_file=f"{work}/tree{i}-{v - age}.txt").predict(np.asarray(X[a:z]), num_threads=1)
+    np.save(path, out)
 
 
 # ── 점수와 매매 ───────────────────────────────────────────────────────
@@ -514,6 +516,14 @@ def study(a):
     return out
 
 
+def aged(a):
+    """공식을 새로 배우지 않고 3년을 묵혀 쓰면: [제때 배운 성적, 묵힌 성적, 지수] (2009년부터)"""
+    src, g = a
+    G = Group(src, g)
+    x, y = (G.stat(G.run(G.score(raw=raw), first=2009), 2009) for raw in (None, [np.load(f"{src}/old3-{g}-{i}.npy") for i in range(len(MODELS))]))
+    return [x["r"], y["r"], x["b"]]
+
+
 def unseen(a):
     """공식을 정할 때 쓰지 않은 자료. 비교 대상은 지수와 그 묶음 전체의 평균"""
     src, g, first, last = a
@@ -619,7 +629,7 @@ def seed(folder, work):
 
 
 def begin(folder, work, ago=22):
-    """사이트 기록의 출발점: ago거래일 전에 담고 있던 종목(마지막 해까지 배운 공식 기준)과 실제 편입 명단(members.json)"""
+    """사이트 기록의 출발점: 실제 편입 명단(members.json)과, 목록을 거슬러 계산하기 시작하는 ago거래일 전에 담고 있던 종목"""
     import lightgbm as lgb
     meta, hold = np.load(f"{work}/meta.npz"), {}
     days = list(meta["days"])
@@ -633,7 +643,7 @@ def begin(folder, work, ago=22):
             v[s] = lgb.Booster(model_file=f"{work}/tree{i}-{LAST + 1}.txt").predict(np.asarray(G.X[s]), num_threads=1)
             raw.append(v)
         x = G.run(G.score(raw=raw), first=LAST)
-        hold[k] = {str(G.codes[j]): [str(days[a]), round(float(G.F[d0, j] / G.O[a, j]), 5), round(float(G.ic[d0] / G.io[a]), 5)] for j, a, z in x["log"] if a <= d0 < z}
+        hold[k] = sorted(str(G.codes[j]) for j, a, z in x["log"] if a <= d0 < z)
     with open(f"{folder}/members.json", encoding="utf-8") as f:
         real = json.load(f)
     with open(os.path.join(HERE, "start.json"), "w", encoding="utf-8") as f:
@@ -663,7 +673,7 @@ def main(folder, work, hidden=True):
     if not os.path.exists(f"{new}/meta.npz"):
         prepare(folder, new, range(1998, LAST + 1))
     print("자료", flush=True)
-    with Pool(4, maxtasksperchild=1) as pool:
+    with Pool(4, np.seterr, ("ignore",), maxtasksperchild=1) as pool:
         if not os.path.exists(f"{new}/sig7.npy"):
             pool.map(part, [(new, i, 8) for i in range(8)], 1)
         pool.map(ranks, [(new, g, 8) for g in (1, 2, 3, 4) if not os.path.exists(f"{new}/X{g}.npy")], 1)
@@ -674,6 +684,8 @@ def main(folder, work, hidden=True):
         out = {"to": str(np.load(f"{new}/meta.npz")["days"][-1]), "cost": COST, "in": IN, "out": OUT, "cap": CAP, "core": CORE}
         out["seg"] = dict(zip(SEG, pool.map(study, [(new, 1), (new, 2)], 1)))
         out["both"], out["learned"] = both(new), learned(new)
+        pool.map(predict, [(new, new, g, i, 0, 3) for g in (1, 2) for i in range(n)], 1)
+        out["aged"] = dict(zip(SEG, pool.map(aged, [(new, 1), (new, 2)], 1)))
         print("성적", json.dumps({k: [v[q] for q in ("r", "b", "t", "won", "loss", "dd")] for k, v in {**out["seg"], "both": out["both"]}.items()}), flush=True)
         if hidden:  # 공식을 확정한 뒤 한 번만
             if not os.path.exists(f"{old}/X2.npy"):
@@ -685,11 +697,15 @@ def main(folder, work, hidden=True):
             keys = ("old_k200", "old_q150", "next_kospi", "next_kosdaq")
             out["unseen"] = dict(zip(keys, pool.map(unseen, [(old, 1, "1996-05", 1999), (old, 2, "1997-08", 1999), (new, 3, FIRST, LAST), (new, 4, FIRST, LAST)], 1)))
             print("열어 보지 않은 자료", json.dumps({k: [v[q] for q in ("r", "b", "all", "t", "all_t", "won", "of")] for k, v in out["unseen"].items()}), flush=True)
+        elif os.path.exists(os.path.join(HERE, "daily.json")):  # 한 번 채점한 결과는 그대로 둔다
+            with open(os.path.join(HERE, "daily.json"), encoding="utf-8") as f:
+                out["unseen"] = json.load(f).get("unseen", {})
     export(new, LAST + 1, "model.json")
-    seed(folder, new)
-    begin(folder, new)
     with open(os.path.join(HERE, "daily.json"), "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
+    seed(folder, new)
+    if os.path.exists(f"{folder}/members.json"):
+        begin(folder, new)
 
 
 if __name__ == "__main__":

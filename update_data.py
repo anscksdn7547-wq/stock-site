@@ -62,12 +62,13 @@ def num(s):
 
 
 def load_index(symbol, years):
+    """{날짜: (시가, 종가)}"""
     out = {}
     for y in years:
         text = download(f"index/year_{symbol}/{y}.csv")
         for r in rows(text) if text else []:
             if num(r["Close"]) > 0:
-                out[r["Date"][:10]] = num(r["Close"])
+                out[r["Date"][:10]] = (num(r["Open"]), num(r["Close"]))
     return out
 
 
@@ -122,13 +123,13 @@ def krx(bld, **params):
 
 
 def krx_indexes(until):
-    """until까지 최근 2주의 {날짜: 지수} (코스피, 코스닥)"""
+    """until까지 최근 2주의 {날짜: (시가, 종가)} (코스피, 코스닥, 코스피200)"""
     start = dt.date.fromisoformat(until) - dt.timedelta(days=14)
     out = []
-    for market in "12":
-        j = krx("MDCSTAT00301", indIdx=market, indIdx2="001", strtDd=f"{start:%Y%m%d}", endDd=until.replace("-", ""))
-        vals = {r["TRD_DD"].replace("/", "-"): num(r["CLSPRC_IDX"].replace(",", "")) for r in j.get("output", [])}
-        out.append({d: v for d, v in vals.items() if v > 0})
+    for market, kind in (("1", "001"), ("2", "001"), ("1", "028")):
+        j = krx("MDCSTAT00301", indIdx=market, indIdx2=kind, strtDd=f"{start:%Y%m%d}", endDd=until.replace("-", ""))
+        vals = {r["TRD_DD"].replace("/", "-"): tuple(num((r.get(k) or "").replace(",", "")) for k in ("OPNPRC_IDX", "CLSPRC_IDX")) for r in j.get("output", [])}
+        out.append({d: v for d, v in vals.items() if v[1] > 0})
     if not out[0] or out[0].keys() != out[1].keys():
         raise RuntimeError("KRX 지수 응답이 비어 있거나 두 시장의 날짜가 다릅니다.")
     return out
@@ -158,21 +159,21 @@ def krx_day(day):
     os.replace(final_path(day) + ".tmp", final_path(day))
 
 
-def confirm_close(now, src, kospi, kosdaq):
+def confirm_close(now, src, *indexes):
     """마감 시세를 확정한다. 어느 날까지 확정됐는지와 KRX에서 직접 받은 날을 돌려준다."""
     target = last_close_weekday(now)
     if src and src >= moment(target, SOURCE_READY):
         return target, None
     try:
-        a, b = krx_indexes(target)
-        day = max(a)  # target이 휴장일이면 그 직전 거래일
+        fresh = krx_indexes(target)
+        day = max(fresh[0])  # target이 휴장일이면 그 직전 거래일
         direct = None
         if not (src and src >= moment(day, SOURCE_READY)):
             if not os.path.exists(final_path(day)):
                 krx_day(day)
             direct = day
-        kospi.update(a)
-        kosdaq.update(b)
+        for old, new in zip(indexes, fresh):
+            old.update(new)
         return target, direct
     except (OSError, RuntimeError, KeyError, ValueError) as e:
         print(f"KRX 직접 조회 실패: {e}", file=sys.stderr)
@@ -271,8 +272,9 @@ def build():
     if os.environ.get("FORCE_KRX") == "1":
         src = None
     years = [today.year - 1, today.year]
-    kospi, kosdaq = load_index("ks11", years), load_index("kq11", years)
-    settled, direct = confirm_close(now, src, kospi, kosdaq)
+    index = {k: load_index(s, years) for k, s in (("kospi", "ks11"), ("kosdaq", "kq11"), ("ks200", "ks200"))}
+    kospi, kosdaq = index["kospi"], index["kosdaq"]
+    settled, direct = confirm_close(now, src, *index.values())
     days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
     if not days:
         raise RuntimeError("지수 데이터를 받지 못했습니다.")
@@ -334,18 +336,19 @@ def build():
         "source_time": src.strftime("%Y-%m-%d %H:%M") if src else None,
         "provisional": provisional, "settled": settled, "direct": direct,
         "dates": days, "missing": missing, "partial": sorted(partial), "restored": restored,
-        "kospi": [kospi[d] for d in days], "kosdaq": [kosdaq[d] for d in days],
+        "kospi": [kospi[d][1] for d in days], "kosdaq": [kosdaq[d][1] for d in days],
         "industries": list(industries), "stocks": stocks,
     }
     with open(OUT + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(OUT + ".tmp", OUT)
-    with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1]}, f)
+    chosen = None  # 후보가 어느 날 종가로 계산됐는지. 감시 작업(ensure_close.py)이 확인한다
     try:
-        picks.update(data, daily)
+        chosen = picks.update(data, daily, index)
     except Exception as e:  # 후보 계산이 실패해도 시세는 갱신한다
         print(f"::warning::후보 찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
+    with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
+        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen}, f)
     return data
 
 
