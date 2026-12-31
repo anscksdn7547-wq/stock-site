@@ -145,6 +145,16 @@ def final_path(day):
     return os.path.join(CACHE, day + ".final.csv")
 
 
+def final_rows(day):
+    """KRX에서 받아 저장해 둔 확정 시세. 예전 형식으로 저장돼 빠진 칸이 있으면 없는 것으로 본다"""
+    if os.path.exists(final_path(day)):
+        with open(final_path(day), encoding="utf-8") as f:
+            r = rows(f.read())
+        if r and set(KRX_COLS.values()) <= r[0].keys():
+            return r
+    return None
+
+
 def krx_day(day):
     """KRX에서 받은 그날의 확정 시세를 저장한다."""
     j = krx("MDCSTAT01501", mktId="ALL", trdDd=day.replace("-", ""))
@@ -169,7 +179,7 @@ def confirm_close(now, src, *indexes):
         day = max(fresh[0])  # target이 휴장일이면 그 직전 거래일
         direct = None
         if not (src and src >= moment(day, SOURCE_READY)):
-            if not os.path.exists(final_path(day)):
+            if not final_rows(day):
                 krx_day(day)
             direct = day
         for old, new in zip(indexes, fresh):
@@ -182,9 +192,9 @@ def confirm_close(now, src, *indexes):
 
 def load_day(day, next_day):
     """거래일 시세. 그날 파일이 없으면 다음 거래일 전의 휴장일 파일(직전 거래일 값)을 쓴다."""
-    if os.path.exists(final_path(day)):
-        with open(final_path(day), encoding="utf-8") as f:
-            return rows(f.read())
+    final = final_rows(day)
+    if final:
+        return final
     cached = os.path.join(CACHE, day + ".csv")
     if is_final(cached, day):
         with open(cached, encoding="utf-8") as f:
