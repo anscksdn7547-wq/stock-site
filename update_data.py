@@ -25,6 +25,7 @@ KRX = "https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd"
 FEED = "https://github.com/FinanceData/fdr_krx_data_cache/commits/master.atom"
 HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE = os.path.join(HERE, "cache")
+KRX_INDEX = os.path.join(CACHE, "index.json")
 OUT = os.path.join(HERE, "site", "data.json")
 FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
 MAX_DAYS = 260            # 최대 약 1년치 유지 (후보 찾기에 251일이 필요)
@@ -180,22 +181,51 @@ def krx_day(day):
     os.replace(final_path(day) + ".tmp", final_path(day))
 
 
-def confirm_close(now, src, *indexes):
-    """마감 시세를 확정한다. 어느 날까지 확정됐는지와 KRX에서 직접 받은 날을 돌려준다."""
-    target = last_close_weekday(now)
-    if src and src >= moment(target, SOURCE_READY):
-        return target, None
+def priced(rs):
+    """가격이 들어 있는 자료인지. 휴장일이나 개장 전에 만든 파일은 가격이 비어 있다"""
+    return bool(rs) and sum(num(r["Close"]) > 0 for r in rs) >= 1000
+
+
+def saved_index():
+    """KRX에서 받아 둔 지수. until: KRX가 이날까지 답했다는 뜻이고, 그때까지 지수가 없는 평일은 휴장일이다"""
     try:
-        fresh = krx_indexes(target)
-        day = max(fresh[0])  # target이 휴장일이면 그 직전 거래일
+        with open(KRX_INDEX, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"until": "", "rows": [{}, {}, {}]}
+
+
+def confirm_close(now, src, indexes, force=False):
+    """마감 시세를 확정한다. 어느 날까지 확정됐는지와 KRX에서 직접 받은 날을 돌려준다.
+
+    출처가 아직 갱신되지 않았거나 그날의 지수·종목 시세가 빠져 있으면 KRX에 묻는다. 받은 지수는 저장해 두고 같은 날을 다시 묻지 않는다.
+    """
+    target, saved, fresh = last_close_weekday(now), saved_index(), [{}, {}, {}]
+
+    def merge(new):
+        for old, rows_ in zip(indexes, new):
+            old.update(rows_)
+
+    def ready(day):
+        return not force and src and src >= moment(day, SOURCE_READY)
+    merge(saved["rows"])
+    try:
+        if force or saved["until"] < target and not (ready(target) and all(target in x for x in indexes)):
+            fresh = krx_indexes(target)
+        day = max(d for d in (*indexes[0], *fresh[0]) if d <= target)  # target이 휴장일이면 그 직전 거래일
         direct = None
-        if not (src and src >= moment(day, SOURCE_READY)):
+        if not (ready(day) and priced(load_day(day, None))):
             if not final_rows(day):
                 krx_day(day)
             direct = day
-        print(f"KRX 지수 {day} (시가, 종가): 코스피 {fresh[0][day]}, 코스닥 {fresh[1][day]}, 코스피200 {fresh[2].get(day)}")
-        for old, new in zip(indexes, fresh):
-            old.update(new)
+        if fresh[0]:
+            print(f"KRX 지수 {day} (시가, 종가): 코스피 {fresh[0][day]}, 코스닥 {fresh[1][day]}, 코스피200 {fresh[2].get(day)}")
+            # 마감 직후에는 아직 안 올라온 것일 수도 있어, 휴장일이라는 답은 저녁 6시가 지나야 믿는다
+            sure = day in fresh[2] and (day == target or now >= moment(target, dt.time(18)))
+            with open(KRX_INDEX + ".tmp", "w", encoding="utf-8") as f:
+                json.dump({"until": target if sure else saved["until"], "rows": [a | b for a, b in zip(saved["rows"], fresh)]}, f)
+            os.replace(KRX_INDEX + ".tmp", KRX_INDEX)
+            merge(fresh)
         return target, direct
     except (OSError, RuntimeError, KeyError, ValueError) as e:
         print(f"KRX 직접 조회 실패: {e}", file=sys.stderr)
@@ -295,9 +325,9 @@ def build():
     index = {k: load_index(s, years) for k, s in (("kospi", "ks11"), ("kosdaq", "kq11"), ("ks200", "ks200"))}
     kospi, kosdaq = index["kospi"], index["kosdaq"]
     force = os.environ.get("FORCE_KRX") == "1"  # 시험용: 원본 자료가 있어도 KRX에서 받는다
-    settled, direct = confirm_close(now, None if force else src, *index.values())
+    settled, direct = confirm_close(now, src, list(index.values()), force)
     if force and not settled:
-        settled, direct = confirm_close(now, src, *index.values())
+        settled, direct = confirm_close(now, src, list(index.values()))
     days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
     if not days:
         raise RuntimeError("지수 데이터를 받지 못했습니다.")
@@ -306,7 +336,7 @@ def build():
     with ThreadPoolExecutor(8) as ex:
         loaded = list(ex.map(lambda a: load_day(*a), zip(days, nexts)))
     # 가격이 비어 있는 파일은 받지 못한 날과 똑같이 다룬다 (예: 2026-12-03)
-    loaded = [rs if rs and sum(num(r["Close"]) > 0 for r in rs) >= 1000 else None for rs in loaded]
+    loaded = [rs if priced(rs) else None for rs in loaded]
     if not loaded[-1]:  # 오늘 지수만 먼저 올라온 경우
         days, loaded = days[:-1], loaded[:-1]
     daily = [{r["Code"]: r for r in rs} if rs else None for rs in loaded]

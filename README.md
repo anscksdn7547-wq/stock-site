@@ -22,7 +22,7 @@ python3 server.py
 ### 장 마감 시세
 
 `.github/workflows/close.yml`이 장 마감 시세와 그날의 후보가 사이트에 반영됐는지 확인하고, 안 됐으면 배포를 다시 시킵니다.
-원본 자료가 늦으면 `update_data.py`가 한국거래소(data.krx.co.kr)에서 종가를 직접 받습니다.
+원본 자료가 늦거나 그날의 지수·종목 시세가 빠져 있으면 `update_data.py`가 한국거래소(data.krx.co.kr)에서 직접 받습니다.
 
 ## 구성
 
