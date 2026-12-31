@@ -135,7 +135,8 @@ def krx_indexes(until):
 
 
 KRX_COLS = {"ISU_SRT_CD": "Code", "ISU_ABBRV": "Name", "MKT_ID": "MarketId", "SECT_TP_NM": "Dept", "TDD_CLSPRC": "Close",
-            "CMPPREVDD_PRC": "Changes", "FLUC_RT": "ChagesRatio", "TDD_OPNPRC": "Open", "ACC_TRDVOL": "Volume",
+            "CMPPREVDD_PRC": "Changes", "FLUC_RT": "ChagesRatio", "TDD_OPNPRC": "Open", "TDD_HGPRC": "High", "TDD_LWPRC": "Low",
+            "ACC_TRDVOL": "Volume",
             "ACC_TRDVAL": "Amount", "MKTCAP": "Marcap"}
 
 

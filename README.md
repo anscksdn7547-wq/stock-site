@@ -27,7 +27,8 @@ python3 server.py
 ## 구성
 
 - `update_data.py` 시세 수집·정리 → `site/data.json`
-- `picks.py` 후보 뽑기와 성적 계산 → `site/picks.json`. 뽑은 후보는 `records` 브랜치의 `record.json`에 매 거래일 커밋으로 남습니다.
+- `picks.py` 후보 찾기 규칙과 매매 기록 → `site/picks.json`. 뽑은 후보는 `records` 브랜치의 `record.json`에 매 거래일 커밋으로 남습니다.
+- `research/backtest.py` 규칙의 과거 성적 계산(2014년부터, 상장폐지 종목 포함) → `research/history.json`
 - `server.py` 사이트 실행 + 자동 갱신
 - `site/index.html` 화면 전체
 

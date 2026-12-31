@@ -100,7 +100,7 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
 .strips{display:grid;grid-template-columns:fit-content(min(170px,30vw)) minmax(0,1fr);gap:8px 14px;align-items:center;margin:10px 0 4px;font-size:15px}.strips .heat{height:32px;border-radius:4px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:28px 32px;margin-top:16px}#cards h3{border-top:2px solid var(--ink);padding-top:10px;word-break:keep-all}#cards ol{list-style:none;margin:6px 0 4px;padding:0}#cards li{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;font-size:15px}#cards .nm{flex:1;min-height:42px}#cards li span{flex:none;text-align:right}
 #pm{margin:14px 0 18px}#v-picks .verdict{margin:0 0 6px}#v-picks h3{margin-top:30px}#v-picks .note{max-width:80ch;word-break:keep-all}
-#v-picks table{margin-top:8px}#v-picks :is(th,td){padding:8px;white-space:normal}#v-picks :is(th,td):nth-child(n){width:auto;text-align:right}#v-picks :is(th,td):first-child{text-align:left;word-break:keep-all}#v-picks tr.on{background:var(--panel);font-weight:600}
+#v-picks table{margin-top:8px}#v-picks :is(th,td){padding:8px;white-space:normal}#v-picks :is(th,td):nth-child(n){width:auto;text-align:right}#v-picks :is(th,td):first-child{text-align:left;word-break:keep-all}#v-picks td:nth-child(2) .nm{text-align:right}#v-picks details{margin-top:4px}summary::before{content:'▸';margin-right:8px;color:var(--sub)}details[open]>summary::before{content:'▾'}
 #pl{list-style:none;margin:8px 0 0;padding:0}#pl li{display:grid;grid-template-columns:28px minmax(0,1fr) minmax(120px,34%);gap:2px 12px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}#pl li>span:first-child{color:var(--sub);text-align:right}#pl p{margin:0;font-size:15px;color:var(--sub);word-break:keep-all}#pl .nm{min-height:32px}
 @container(max-width:560px){#pl li{grid-template-columns:24px minmax(0,1fr)}#pl .heat{grid-column:2}}
 #top{position:fixed;left:50%;translate:-50%;bottom:16px;z-index:3;border-radius:22px;padding:0 18px;box-shadow:0 2px 10px #0003}
@@ -140,6 +140,7 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
     <label class="chk" data-on="list sectors today"><input type="checkbox" id="x1">관리·환기종목</label>
     <label class="chk" data-on="list sectors today"><input type="checkbox" id="x2">스팩</label>
     <label class="chk" data-on="list sectors today"><input type="checkbox" id="x4">우선주</label>
+    <label class="chk" data-on="list sectors today" title="변동이나 거래 과열이 상위 10%이거나 당일 15% 이상 급등한 종목"><input type="checkbox" id="x16">위험 신호</label>
     <button id="reset" data-on="list sectors">조건 초기화</button>
     <form id="save" class="seg" data-on="list"><input id="pname" maxlength="20" placeholder="조건 이름" aria-label="저장할 조건 이름" size="12"><button>이 조건 저장</button></form>
   </div>
@@ -197,6 +198,8 @@ let S=clone(BASE),fav=[],mine=[],favOnly=false,page=0,sel='',D,A=[],R=[],Q=[],vi
 const state=()=>({S,fav,mine});
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state()))}catch{}};
 const load=o=>{if(!o)return;S={...clone(BASE),...o.S};S.conds=S.conds.filter(c=>M[c[0]]);S.cols=S.cols.filter(k=>M[k]);if(!COL.some(c=>c[0]===S.sort)&&!M[S.sort])S.sort='ex';fav=o.fav||[];mine=o.mine||[]};
+const RISK={vol:'변동이 상위 10%',turn:'거래 과열이 상위 10%',day:'하루 15% 이상 급등'};
+let P=null;
 const n0=v=>Math.round(v).toLocaleString('ko-KR');
 const pc=(v,u='%')=>v==null?'–':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)>=1000?0:Math.abs(v)>=100?1:2)+u;
 const cl=v=>v>0?'up':v<0?'down':'';
@@ -222,6 +225,7 @@ function prep(d){
     const v=c.filter(x=>x!=null),L=v[v.length-1];
     o.hi=(L/Math.max(...v)-1)*100;o.lo=(L/Math.min(...v)-1)*100;
     for(const n of[20,60])o['ma'+n]=v.length>=n?(L/(v.slice(-n).reduce((a,b)=>a+b)/n)-1)*100:null;
+    const w=P?.now?.risk[o.code];if(w){o.f|=16;o.risk=w.map(k=>RISK[k]).join(', ')}
     o.age=o.listed?(now-new Date(o.listed))/31557600000:null;return o});
   $('ind').innerHTML='<option value="">모든 업종</option>'+[...d.industries].sort((a,b)=>a.localeCompare(b,'ko')).map(x=>`<option>${esc(x)}</option>`).join('');
 }
@@ -279,7 +283,7 @@ function controls(){
   document.querySelectorAll('.seg[data-k]').forEach(f=>{const k=f.dataset.k;f.querySelectorAll('button').forEach(b=>b.remove());
     f.insertAdjacentHTML('beforeend',(k==='per'?[...OPT.per,['c','직접 설정']]:OPT[k]).map(([v,t])=>`<button data-v="${v}" aria-pressed="${String(S[k])===String(v)}">${t}</button>`).join(''))});
   $('custom').hidden=S.per!=='c';if(S.per==='c'){$('from').value=S.from;$('to').value=S.to}
-  $('q').value=S.q;$('ind').value=S.ind;for(const v of[1,2,4,8])$('x'+v).checked=S.x.includes(v);
+  $('q').value=S.q;$('ind').value=S.ind;for(const v of[1,2,4,8,16])$('x'+v).checked=S.x.includes(v);
   $('conds').innerHTML=S.conds.map(([k,a,b],i)=>`<div class="cond" data-i="${i}">${M[k][0]}<input type="number" step="any" data-j="1" value="${esc(a)}" placeholder="최소" aria-label="${M[k][0]} 최소"><span>~</span><input type="number" step="any" data-j="2" value="${esc(b)}" placeholder="최대" aria-label="${M[k][0]} 최대"><span>${M[k][1]}</span><button class="plain" data-del aria-label="${M[k][0]} 조건 삭제">✕</button></div>`).join('');
   $('conds').hidden=!S.conds.length;
   $('add').innerHTML='<option value="">+ 조건 추가</option>'+Object.entries(M).filter(([k])=>!S.conds.some(c=>c[0]===k)).map(([k,v])=>`<option value="${k}">${v[0]} (${v[1]})</option>`).join('');
@@ -309,7 +313,7 @@ function list(){
   const cols=[...COL.slice(0,dup?5:6),...extra,...add,...COL.slice(6).filter(c=>!big||c[0]!==S.sort)];$('list').classList.toggle('x',extra.length+add.length>0);
   $('list').tHead.rows[0].innerHTML=cols.map(([k,t])=>k==='fav'?'<th aria-label="관심"></th>':k==='trend'||k==='heat'?`<th class="c-${k}">${t}</th>`:`<th class="${big&&k===S.sort?'':'c-'+k}" ${S.sort===k?`aria-sort="${S.dir<0?'descending':'ascending'}"`:''}><button data-s="${k}">${k==='ret'?PL()+' 등락':k==='ex'?(S.bench==='own'?'지수':BN[S.bench])+' 대비':t}${S.sort===k?(S.dir<0?' ↓':' ↑'):''}</button></th>`).join('');
     const cell={fav:o=>`<td><button class="star" data-f="${esc(o.code)}" aria-pressed="${fav.includes(o.code)}" aria-label="${esc(o.name)} 관심종목">${fav.includes(o.code)?'★':'☆'}</button></td>`,
-    name:o=>`<td><button class="nm">${esc(o.name)}</button><span class="meta">${o.m?'코스닥':'코스피'} ${esc(o.code)}${o.f&8?', 거래정지':''}${o.f&1?', 관리·환기':''}</span></td>`,
+    name:o=>`<td><button class="nm">${esc(o.name)}</button><span class="meta">${o.m?'코스닥':'코스피'} ${esc(o.code)}${o.f&8?', 거래정지':''}${o.f&1?', 관리·환기':''}${o.f&16?', 위험 신호':''}</span></td>`,
     price:o=>`<td class="c-price">${n0(o.price)}</td>`,day:o=>`<td class="c-day ${cl(o.day)}">${pc(o.day)}</td>`,ret:o=>`<td class="${cl(o.ret)}">${pc(o.ret)}</td>`,
     ex:o=>`<td class="${cl(o.ex)}">${pc(o.ex,'%p')}</td>`,heat:o=>`<td class="c-heat">${heat(o)}</td>`,
     trend:o=>`<td class="c-trend">${spark(o)}</td>`,cap:o=>`<td class="${S.sort==='cap'?'':'c-cap'}">${won(o.cap)}</td>`,avg:o=>`<td class="${S.sort==='avg'?'':'c-avg'}">${won(o.avg)}</td>`};
@@ -367,6 +371,7 @@ function detail(){
   const verdict=o.ex==null?`${PT()}의 시작이나 끝에 시세가 없어 지수와 비교할 수 없습니다.`:`${PT()} ${pc(o.ret)}로, ${BN[bk]}(${pc(o.bret)})보다 <span class="${cl(o.ex)}">${pc(Math.abs(o.ex),'%p').replace('+','')} ${o.ex>=0?'강했습니다':'약했습니다'}</span>.`;
   el.innerHTML=`<div class="head" style="margin:0"><h2>${esc(o.name)}</h2><button class="star" data-f="${esc(o.code)}" aria-pressed="${fav.includes(o.code)}" aria-label="관심종목">${fav.includes(o.code)?'★':'☆'}</button><button id="incmp">${(S.cmp||[]).includes(o.code)?'비교에서 빼기':'비교에 담기'}</button><button id="close">닫기</button></div>
   <p class="note">${o.m?'코스닥':'코스피'} ${esc(o.code)}, ${esc(D.industries[o.ind])}</p>
+  ${o.risk?`<p class="note">위험 신호: ${o.risk}</p>`:''}
   <div class="price"><b>${n0(o.price)}원</b><span class="${cl(o.day)}">당일 ${pc(o.day)}</span></div>
   <p class="verdict">${verdict}</p>
   <h3>하루하루 ${BN[bk]} 대비, ${PT()}</h3>
@@ -456,35 +461,43 @@ function todayView(){
     const r=U.filter(o=>c.every(([k,a,b])=>o[k]!=null&&(a===''||o[k]>=a)&&(b===''||o[k]<=b))).sort((x,y)=>d*(x[k]-y[k])||y.cap-x.cap);
     return`<section><h3>${t}</h3><p class="note">${n0(r.length)}종목${k==='cap'&&r.length>6?', 시가총액이 큰 순':''}</p><ol>${r.slice(0,6).map(o=>`<li><button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>${m==='day'?'':f.day(o)}${f[m](o)}</li>`).join('')}</ol>${r.length?`<button data-all="${i}">목록에서 모두 보기</button>`:''}</section>`}).join('')}</div>`;
 }
-// ---------- 후보 찾기 ---------- 계산과 기록은 picks.py
-const PICK={calm:['안정형','하루하루의 움직임이 지수와 크게 다르지 않은 종목'],steady:['꾸준함','최근 60거래일 중 지수를 이긴 날이 많은 종목'],
-  strong:['강세','최근 3개월 동안 지수보다 가장 많이 오른 종목'],rebound:['반등','최근 1주 동안 지수보다 가장 많이 떨어진 종목']};
-let P=null,pick='calm';
-const avg=v=>v.reduce((a,b)=>a+b,0)/v.length;
+// ---------- 후보 찾기 ---------- 규칙과 기록은 picks.py, 과거 시험은 research/backtest.py
+const PICK={breakout:['조용한 돌파','변동과 거래가 평소 잠잠하던 종목이, 거래가 늘면서 200일 최고 종가를 새로 쓴 경우입니다. 그 시장의 지수가 60일 평균보다 위일 때만 뽑습니다.'],
+  calm:['안정형','하루하루의 움직임이 지수와 가장 비슷한 20종목입니다.'],steady:['꾸준함','최근 60거래일 중 지수를 이긴 날이 가장 많은 20종목입니다.'],risk:['위험 신호','변동이나 거래 과열이 상위 10%이거나, 하루에 15% 이상 급등한 종목입니다.']};
+const STATE={wait:'다음 거래일 시가에 매수',open:'보유 중',sell:'다음 거래일 시가에 매도',stop:'손절',trail:'하락 전환 매도',time:'기간 만료',skip:'살 수 없었음'};
+let pick='';
 function pickView(){
-  const el=$('v-picks');if(!P){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
-  const sm=(rows,k)=>{const v=rows.map(r=>r[k]).filter(Boolean);return v.length?{n:v.length,m:avg(v.map(x=>x[0])),w:v.filter(x=>x[0]>0).length}:null};
-  const T=P.test,done=P.live.filter(r=>r.days===P.hold),KS=['base',...Object.keys(PICK)],nm=k=>k==='base'?'고르지 않은 전체 평균':PICK[k][0];
-  const t=sm(T,pick),b=sm(T,'base'),df=t.m-b.m,better=T.filter(r=>r[pick][0]>r.base[0]).length,z=D.dates.indexOf(P.d);
-  const c=v=>v?`<td class="${cl(v.m)}">${pc(v.m,'%p')}</td><td>${v.n}번 중 ${v.w}번</td>`:'<td>–</td><td>–</td>',s=v=>v?`<td class="${cl(v[0])}">${pc(v[0],'%p')}</td>`:'<td>–</td>';
-  const why=(k,w)=>({calm:`하루 변동이 지수와 보통 ${w.vol.toFixed(1)}%p 차이 (전체 중간값 ${P.med.vol.toFixed(1)}%p)`,steady:`60일 중 ${w.win}일 지수를 이김 (전체 중간값 ${P.med.win.toFixed(0)}일)`,
-    strong:`3개월 동안 지수 대비 ${pc(w.e60,'%p')}, 60일 중 ${w.win}일 이김`,rebound:`1주 동안 지수 대비 ${pc(w.e5,'%p')}, 3개월은 ${pc(w.e60,'%p')}`})[k];
-  el.innerHTML=`<h2>후보 찾기</h2><p class="note">정해 둔 방식으로 살펴볼 종목을 뽑고, 그 방식이 실제로 맞았는지 함께 보여줍니다. 사라는 추천이 아닙니다.</p>
-  <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>
-  <p class="verdict">과거 시험에서 평균 <span class="${cl(t.m)}">${pc(t.m,'%p')}</span>로, 고르지 않은 전체 평균(${pc(b.m,'%p')})보다 ${pc(Math.abs(df),'%p').replace('+','')} ${df>0?'나았습니다':'나빴습니다'}.</p>
-  <p class="note">${T.length}번 중 ${better}번 전체 평균보다 나았습니다. ${T.length}번은 적은 횟수라 ${df>0?'우연히 좋았을 수 있습니다':'결과가 달라질 수 있습니다'}.</p>
-  <h3>${PICK[pick][0]} 후보 ${P.picks[pick].length}종목</h3>
-  <p class="note">${PICK[pick][1]}입니다. ${md(P.d)} 종가까지의 자료로, 시가총액 1,000억 원과 하루 거래대금 10억 원 이상인 ${n0(P.n)}종목에서 골랐습니다. 색 막대는 최근 60거래일의 하루하루 지수 대비입니다.</p>
-  <ol id="pl">${P.picks[pick].map((x,i)=>{const o=A.find(a=>a.code===x),w=P.why[x];return o?`<li><span>${i+1}</span><div><button class="nm" data-o="${esc(x)}">${esc(o.name)}</button><p>${why(pick,w)}</p></div>${z>=60?heat(o,[z-59,z]):''}</li>`:''}).join('')}</ol>
-  <h3>방식별 과거 성적</h3>
-  <p class="note">${T[0].d}부터 ${T[T.length-1].d}까지 ${P.hold}거래일마다 20종목씩 뽑아, 다음 거래일 종가에 사서 ${P.hold}거래일 뒤에 팔았다고 보고 계산한 지수 대비입니다. 수수료와 세금, 그사이 상장폐지된 종목은 반영하지 않아 실제보다 좋게 나왔을 수 있습니다.</p>
-  <table><thead><tr><th>방식</th><th>평균 지수 대비</th><th>지수를 이긴 횟수</th></tr></thead><tbody>${KS.map(k=>`<tr class="${k===pick?'on':''}"><td>${nm(k)}</td>${c(sm(T,k))}</tr>`).join('')}</tbody></table>
-  <h3>${PICK[pick][0]}, 회차별 결과</h3>
-  <table><thead><tr><th>뽑은 날</th><th>${PICK[pick][0]}</th><th>전체 평균</th><th>차이</th></tr></thead><tbody>${T.map(r=>`<tr><td>${r.d}</td>${s(r[pick])}${s(r.base)}${s([r[pick][0]-r.base[0]])}</tr>`).join('')}</tbody></table>
-  <h3>실제 기록</h3>
-  <p class="note">${md(P.live[0].d)}부터 거래일마다 뽑은 후보를 그대로 남기고 있습니다. 이미 지난 자료로 해 본 시험과 달리 결과를 모르는 상태에서 뽑은 것이라 더 믿을 만합니다. 매일 뽑아 기간이 겹치므로 며칠씩 비슷한 결과가 이어질 수 있습니다. ${done.length?`${P.hold}거래일이 모두 지난 기록은 ${done.length}일치입니다.`:`첫 결과는 ${md(P.live[0].d)} 다음 거래일에서 ${P.hold}거래일이 지나면 나옵니다.`}</p>
-  ${done.length?`<table><thead><tr><th>방식</th><th>평균 지수 대비</th><th>지수를 이긴 횟수</th></tr></thead><tbody>${KS.map(k=>`<tr class="${k===pick?'on':''}"><td>${nm(k)}</td>${c(sm(done,k))}</tr>`).join('')}</tbody></table>`:''}
-  <table><thead><tr><th>뽑은 날</th><th>${PICK[pick][0]}</th><th>전체 평균</th><th>지난 거래일</th></tr></thead><tbody>${P.live.slice(-30).reverse().map(r=>`<tr><td>${r.d}</td>${s(r[pick])}${s(r.base)}<td>${r.days}/${P.hold}일</td></tr>`).join('')}</tbody></table>`;
+  if(P?.v===2)pick||=P.now.breakout.length?'breakout':'calm'; // 오늘 돌파 신호가 없으면 후보가 있는 방식을 먼저 보여준다
+  const el=$('v-picks'),tabs=`<h2>후보 찾기</h2><p class="note">2013년부터의 전 종목 자료로 시험한 규칙으로 살펴볼 종목을 뽑습니다. 사라는 추천이 아니며, 수익을 보장하지 않습니다.</p>
+  <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>`;
+  if(P?.v!==2){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
+  const N=P.now,G=P.history,g=G.methods[pick],z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c),sg=(v,u='%')=>`<td class="${cl(v)}">${pc(v,u)}</td>`,last=G.to.slice(0,4);
+  const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60?heat(o,[z-59,z]):'';
+  const years=(i,t)=>`<details><summary>연도별 결과 보기</summary><table><thead><tr><th>연도</th><th>건수</th><th>${t}</th><th>전체 평균 대비</th></tr></thead><tbody>${Object.entries(g.years).map(([y,v])=>`<tr><td>${y}</td><td>${n0(v[0])}</td>${sg(v[i],i===2?'%p':'%')}${sg(v[3],'%p')}</tr>`).join('')}</tbody></table></details>`;
+  const per=`<th>2014~2022년</th><th>2023~${last}년</th>`,row=(t,f)=>`<tr><td>${t}</td>${f(g.old)}${f(g.new)}</tr>`,td=v=>`<td>${v}</td>`;
+  if(pick==='risk'){
+    const L=Object.keys(N.risk).map(by).filter(Boolean).sort((a,b)=>b.cap-a.cap),bad=Object.values(g.years).filter(v=>v[3]<0).length,all=Object.keys(g.years).length;
+    el.innerHTML=`${tabs}<p class="verdict">이런 종목은 ${all}년 중 ${bad}년 동안 다른 종목보다 나빴습니다.</p>
+    <p class="note">${PICK.risk[1]} 시험한 규칙 가운데 결과가 가장 한결같았습니다. 사지 않는 것만으로 도움이 됐다는 뜻이고, 앞으로 반드시 떨어진다는 뜻은 아닙니다.</p>
+    <table><thead><tr><th>신호가 나온 뒤 20거래일</th>${per}</tr></thead><tbody>${row('평균 수익률',x=>sg(x.avg))}${row('전체 평균 대비',x=>sg(x.base,'%p'))}${row('지수 대비',x=>sg(x.ex,'%p'))}${row('오른 종목 비율',x=>td(x.win+'%'))}</tbody></table>${years(2,'지수 대비')}
+    <div class="head" style="margin-top:28px"><h3 style="margin:0">${md(N.d)} 위험 신호 ${L.length}종목</h3><button id="norisk">목록에서 모두 빼고 보기</button></div>
+    <p class="note">시가총액 1,000억 원과 평균 거래대금 10억 원 이상인 ${n0(N.n)}종목을 살폈습니다. 시가총액이 큰 순입니다.</p>
+    <ol id="pl">${L.slice(0,40).map((o,i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${o.risk}</p></div>${strip(o)}</li>`).join('')}</ol>${L.length>40?`<p class="note" style="margin-top:10px">나머지 ${L.length-40}종목은 종목 목록에서 이름 아래에 ‘위험 신호’로 표시됩니다.</p>`:''}`;return}
+  const L=N[pick].map(by).filter(Boolean),lv=P.live[pick],T=P.trades.filter(x=>x.m===pick);
+  const why=(c,w=N.why[c])=>pick==='breakout'?`평균의 ${w.volx}배 거래로 200일 최고 종가. 변동은 낮은 쪽에서 ${w.vol}%`:pick==='calm'?`하루 움직임이 지수와 보통 ${w.tev}%p 차이 (중간값 ${N.med.tev}%p)`:`${w.n}일 중 ${w.win}일 지수를 이김 (중간값 ${N.med.win}일)`;
+  const st=x=>x.s==='wait'||x.s==='skip'?STATE[x.s]:`${STATE[x.s]} <b class="${cl(x.r)}">${pc(x.r)}</b>${x.line?`, 매도 기준 ${n0(x.line)}원`:''}`;
+  const trades=v=>`<table><thead><tr><th>신호</th><th>종목</th><th>상태와 수익률</th></tr></thead><tbody>${v.map(x=>{const o=by(x.c);return`<tr><td>${md(x.d)}</td><td>${o?name(o):esc(x.c)}</td><td>${st(x)}</td></tr>`}).join('')}</tbody></table>`;
+  const mk=['코스피','코스닥'].map((t,i)=>`${t}는 ${N.up[i]?'상승 추세':'하락 추세'}`).join(', '),rest=!N.up[0]&&!N.up[1];
+  el.innerHTML=`${tabs}<p class="verdict">2014~2022년에는 거래당 평균 <span class="${cl(g.old.avg)}">${pc(g.old.avg)}</span>, 2023~${last}년에는 <span class="${cl(g.new.avg)}">${pc(g.new.avg)}</span>였습니다.</p>
+  <p class="note">${pick==='breakout'?'앞 기간으로 조건을 정한 뒤 뒤 기간은 한 번만 채점했습니다. 뒤 기간에는 효과가 크게 줄었고 지수에 졌습니다.':`두 기간 모두 고르지 않은 전체 평균보다는 나았지만${g.new.ex<0?', 최근에는 대형주가 이끈 지수에 졌습니다':''}.`}</p>
+  <h3>${PICK[pick][0]} 후보 ${L.length}종목</h3><p class="note">${PICK[pick][1]} ${md(N.d)} 종가 기준이며, 시가총액 1,000억 원과 평균 거래대금 10억 원 이상인 ${n0(N.n)}종목에서 찾았습니다.</p>
+  ${pick==='breakout'?`<p class="note" style="margin-top:6px">지금 ${mk}입니다.${L.length?'':rest?' 두 시장 모두 하락 추세라 새 후보를 뽑지 않고 쉬는 중입니다.':' 조건에 맞는 종목이 없습니다.'}</p>`:''}
+  ${L.length?`<ol id="pl">${L.map((o,i)=>`<li><span>${i+1}</span><div>${name(o)}<p>${why(o.code)}${o.risk?`. <span class="down">위험 신호: ${o.risk}</span>`:''}</p></div>${strip(o)}</li>`).join('')}</ol>`:''}
+  ${pick==='breakout'?`<h3>최근 20거래일의 신호</h3>${N.recent.length?trades([...N.recent].reverse()):'<p class="note">최근 20거래일 동안 신호가 없었습니다.</p>'}`:''}
+  <h3>시험한 매매 방법</h3><p class="note">신호가 나온 다음 거래일 시가에 삽니다. 산 값보다 ${G.stop*100}% 떨어지면 손절합니다. 산 뒤의 최고 종가보다 ${G.trail*100}% 넘게 떨어져 마감하면 다음 거래일 시가에 팔고, 그런 일이 없으면 ${G.hold}거래일 뒤에 팝니다. 손실은 짧게 끊고 이익은 길게 두는 방법이라 진 거래가 더 많지만 이길 때 더 크게 법니다.</p>
+  <h3>과거 성적</h3><table><thead><tr><th>${PICK[pick][0]}</th>${per}</tr></thead><tbody>${row('이긴 거래',x=>td(x.win+'%'))}${row('손익비 (평균 이익 ÷ 평균 손실)',x=>td(x.pay.toFixed(2)))}${row('총이익 ÷ 총손실',x=>td(x.pf.toFixed(2)))}${row('거래당 평균 수익률',x=>sg(x.avg))}${row('전체 평균 대비',x=>sg(x.base,'%p'))}${row('같은 기간 지수 대비',x=>sg(x.ex,'%p'))}${row('평균 보유',x=>td(x.days+'거래일'))}${row('거래 수',x=>td(n0(x.n)))}</tbody></table>
+  <p class="note" style="margin-top:6px">상장폐지된 종목을 포함하고 수수료·세금 등 왕복 ${(G.cost*100).toFixed(1)}%를 뺐습니다. 총이익 ÷ 총손실이 1보다 크면 이익, 작으면 손해입니다. ‘전체 평균’은 같은 날 대상 종목을 고르지 않고 샀을 때입니다.</p>${years(1,'거래당 평균')}
+  <h3>실제 기록</h3><p class="note">${md(P.since)}부터 거래일마다 새로 뽑은 후보를 그대로 남깁니다. ${lv.n?`끝난 거래 ${lv.n}건: 이긴 거래 ${lv.win}%, ${lv.pay?`손익비 ${lv.pay}, `:''}평균 ${pc(lv.avg)}, 지수 대비 ${pc(lv.ex,'%p')}. `:'아직 끝난 거래가 없습니다. '}보유 중 ${lv.open}건.</p>${T.length?trades(T.slice(-40).reverse()):''}`;
 }
 const VIEW={list,picks:pickView,sectors:sectorView,compare:compareView,today:todayView};
 const paint=()=>{if(D)VIEW[view]()};
@@ -495,7 +508,7 @@ function setView(v,hash=true){
   document.querySelectorAll('.filters .row').forEach(r=>{if(r.id!=='conds')r.classList.toggle('off',[...r.children].every(c=>c.classList.contains('off')))});
   document.querySelector('.filters').hidden=v==='picks';$('main').classList.toggle('solo',v==='sectors'||v==='compare');$('detail').classList.remove('open');document.body.classList.remove('lock');
   if(hash)try{location.hash=v}catch{}
-  if(v==='picks'&&P&&auto&&wide()){sel=P.picks[pick][0];detail()}
+  if(v==='picks'&&P&&auto&&wide()){const c=P.v===2&&(P.now.breakout[0]||P.now.calm[0]);if(c&&A.some(o=>o.code===c)){sel=c;detail()}}
   paint();if(v!=='sectors'&&v!=='compare')charts();
 }
 const byInd=i=>{S.ind=D.industries[i];S.q='';S.vs='all';favOnly=false;$('fav').setAttribute('aria-pressed',false);setView('list');change(false);$('main').scrollIntoView()};
@@ -511,7 +524,7 @@ document.querySelectorAll('.seg[data-k]').forEach(f=>f.addEventListener('click',
 let tm;$('q').oninput=e=>{S.q=e.target.value;clearTimeout(tm);tm=setTimeout(()=>change(false,false),120)};
 for(const i of['from','to'])$(i).onchange=e=>{if(!e.target.value)return;S[i]=e.target.value;change(true,false)};
 $('ind').onchange=e=>{S.ind=e.target.value;change(false)};
-for(const v of[1,2,4,8])$('x'+v).onchange=e=>{S.x=S.x.filter(a=>a!==v);if(e.target.checked)S.x.push(v);change(false)};
+for(const v of[1,2,4,8,16])$('x'+v).onchange=e=>{S.x=S.x.filter(a=>a!==v);if(e.target.checked)S.x.push(v);change(false)};
 $('add').onchange=e=>{if(!e.target.value)return;S.conds.push([e.target.value,'','']);change(false);$('conds').lastElementChild.querySelector('input').focus()};
 $('conds').oninput=e=>{const i=e.target.closest('.cond').dataset.i;S.conds[i][e.target.dataset.j]=e.target.value;clearTimeout(tm);tm=setTimeout(()=>change(false,false),200)};
 $('conds').onclick=e=>{if(e.target.closest('[data-del]')){S.conds.splice(e.target.closest('.cond').dataset.i,1);change(false)}};
@@ -541,7 +554,7 @@ $('tabs').onclick=e=>{const t=e.target.dataset.t;if(t)setView(t)};
 $('indchip').onclick=()=>{S.ind='';change(false)};
 $('v-sectors').onclick=e=>{const i=e.target.closest('[data-i]'),r=e.target.closest('[data-r]');if(i)byInd(i.dataset.i);else if(r){rsort=r.dataset.r;sectorView();$('rs').querySelector(`[data-r="${rsort}"]`).focus()}};
 $('v-today').onclick=e=>{const o=e.target.closest('[data-o]'),a=e.target.closest('[data-all]');if(o)openIn(o.dataset.o);else if(a){const[,c,k,d]=DAY[a.dataset.all];S={...clone(BASE),mkt:S.mkt,bench:S.bench,x:S.x,cols:S.cols,cmp:S.cmp,conds:clone(c),sort:k,dir:d};favOnly=false;$('fav').setAttribute('aria-pressed',false);setView('list');change()}};
-$('v-picks').onclick=e=>{const o=e.target.closest('[data-o]'),m=e.target.closest('[data-m]');if(o)openIn(o.dataset.o);else if(m){pick=m.dataset.m;pickView();$('pm').querySelector(`[data-m="${pick}"]`).focus()}};
+$('v-picks').onclick=e=>{const o=e.target.closest('[data-o]'),m=e.target.closest('[data-m]');if(o)openIn(o.dataset.o);else if(e.target.id==='norisk'){if(!S.x.includes(16))S.x.push(16);setView('list');change(false)}else if(m){pick=m.dataset.m;pickView();$('pm').querySelector(`[data-m="${pick}"]`).focus()}};
 $('cmp').onclick=e=>{const o=e.target.closest('[data-o]'),x=e.target.closest('[data-rm]'),m=e.target.closest('#cm button');if(o)openIn(o.dataset.o);else if(x){toggleCmp(x.dataset.rm);compareView();detail()}else if(m){cmode=m.dataset.v;compareView();$('cm').querySelector(`[data-v="${cmode}"]`).focus()}};
 const hits=()=>{const q=norm($('cq').value),h=$('hits');if(!q||!D){h.hidden=true;return[]}
   const isCho=[...q].every(c=>CHO.includes(c)),r=A.filter(o=>!(S.cmp||[]).includes(o.code)&&(isCho?o.cho.includes(q):o.key.includes(q)||o.code.toLowerCase().startsWith(q))).sort((a,b)=>(b.key===q)-(a.key===q)||b.cap-a.cap).slice(0,7);
