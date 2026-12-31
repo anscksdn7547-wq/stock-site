@@ -10,7 +10,7 @@ year_ks11·year_kq11·year_ks200/YYYY.csv → ks11-YYYY.csv 등 (FinanceData/fdr
   재현한 코스피200의 하루 수익률은 실제 지수와 상관 0.997.
 - 매매: 매달 마지막 거래일 종가로 고르고 다음 거래일 시가에 교체. 같은 비중, 교체한 만큼 왕복 0.4% 비용.
 - walk: 해마다 그 전까지의 자료로만 조건을 고른(그때까지 가장 꾸준했던 5개 조합의 평균) 성적. 조건을 미리 알고 고른 효과가 없다.
-- core: 코스피200은 시가총액 1·2위를 지수 비중만큼 담고 나머지를 고른 종목에 나눈다. 초대형주가 지수를 끌고 간 해에 지는 일을 줄인다.
+- core: 코스피200은 시가총액 1·2위를 지수 비중만큼(한 종목 최대 10%) 담고 나머지를 고른 종목에 나눈다. 초대형주가 지수를 끌고 간 해에 지는 일을 줄인다.
 - rule: 전체 기간을 보고 확정한 규칙의 성적. 과거에 맞춘 것이라 walk보다 좋게 나온다.
 """
 import json
@@ -28,6 +28,7 @@ COST, KEEP = .004, 1.5
 SEG = {"k200": (0, 200, "ks200"), "q150": (1, 150, "kq11")}
 RULE = {"k200": ("12개월", 20), "q150": ("신고가근접", 30)}
 CORE = {"k200": 2, "q150": 0}  # 지수 비중만큼 늘 담는 시가총액 상위 종목 수
+CAP = .10  # 그 종목들의 한 종목 최대 비중
 SPANS = ((2000, 2004), (2005, 2008), (2009, 2013), (2014, 2017), (2018, 2022), (2023, 2026))
 np.seterr(all="ignore")
 
@@ -129,7 +130,7 @@ class Segment:
         stay = [c for c in o[:int(n * KEEP)] if c in old][:n]
         return stay + [c for c in o if c not in old and not self.lock[t + 1][c]][:n - len(stay)]
 
-    def run(self, name, n, safe=1, weights=("eq",), cost=COST, early=0, core=0):
+    def run(self, name, n, safe=1, weights=("eq",), cost=COST, early=0, core=0, limit=CAP):
         """{비중: 달마다의 수익률}, 지수, 코스피, 교체율"""
         ends = [t - early for t in self.ends if t - early >= 300]
         hold, prev = [], {w: {} for w in weights}
@@ -138,7 +139,7 @@ class Segment:
             hold = self.choose(name, n, safe, t, hold)
             cap = np.where(self.ok[t], np.nan_to_num(self.M[t]), 0)
             top = np.argsort(-cap, kind="stable")[:core]
-            big = cap[top] / cap.sum()
+            big = np.minimum(cap[top] / cap.sum(), limit)
             c, e, z = np.r_[top, np.setdiff1d(hold, top)].astype(int), t + 1, nxt + 1
             r = self.O[z][c] / self.O[e][c] - 1
             for w in weights:
@@ -173,7 +174,7 @@ def stat(r, bm, ks, year, a=2000, z=2100):
 
 
 def study(seg, name, n, core):
-    out = {"n": n, "core": core}
+    out = {"n": n, "core": core, "cap": CAP}
     r, bm, ks, turn = seg.run(name, n, core=core)
     year = seg.year
     out["rule"] = {**stat(r["eq"], bm, ks, year), "turn": round(100 * float(turn[year >= 2000].mean())),
@@ -184,6 +185,9 @@ def study(seg, name, n, core):
              "위험 신호 종목 포함": dict(safe=0)}
     if core:
         tests["초대형 종목을 따로 담지 않음"] = dict(core=0)
+        tests["초대형 종목 상한 5%"] = dict(limit=.05)
+        tests["초대형 종목 상한 15%"] = dict(limit=.15)
+        tests["초대형 종목 상한 없음"] = dict(limit=1)
     out["tests"] = {}
     for k, kw in tests.items():
         x = seg.run(name, kw.pop("n", n), **{"core": core, **kw})

@@ -2,7 +2,7 @@
 
 - 코스닥150: 위험 신호를 뺀 뒤 1년 최고 종가에 가장 가까운 30종목
 - 코스피200: 위험 신호를 뺀 뒤 12개월 상승률(최근 1개월 제외)이 높은 20종목.
-  여기에 시가총액 1·2위를 지수 비중만큼 함께 담고, 나머지 돈을 고른 종목에 똑같이 나눈다
+  여기에 시가총액 1·2위를 지수 비중만큼(한 종목 최대 10%) 함께 담고, 나머지 돈을 고른 종목에 똑같이 나눈다
 - 매달 마지막 거래일의 명단으로 다음 거래일에 교체한다. 이미 담은 종목은 순위가 정원의 1.5배 안이면 유지한다.
 - 편입 명단은 공개 자료가 없어 선정 방식대로 재현한 것이다 (6월·12월 중순에 갱신).
 - record/record.json: 매일의 명단과 달마다 담은 종목. 한 번 남긴 달의 종목은 바꾸지 않는다. (records 브랜치에 커밋)
@@ -20,6 +20,7 @@ RESEARCH = os.path.join(HERE, "research")
 OUT = os.path.join(HERE, "site", "picks.json")
 SEG = {"q150": (1, 150, 30), "k200": (0, 200, 20)}  # 시장, 편입 수, 뽑는 수
 CORE = {"q150": 0, "k200": 2}  # 지수 비중만큼 늘 담는 시가총액 상위 종목 수
+CAP = .10  # 그 종목들의 한 종목 최대 비중
 KEEP, COST = 1.5, .004
 
 
@@ -121,7 +122,7 @@ class Market:
         stay = [c for c in o[:int(size * KEEP)] if c in hold][:size]
         got = set(stay + [c for c in o if c not in hold][:size - len(stay)])
         total = sum(v["cap"] for v in f.values())
-        big = {c: f[c]["cap"] / total for c in sorted(f, key=lambda c: -f[c]["cap"])[:CORE[seg]]}
+        big = {c: min(f[c]["cap"] / total, CAP) for c in sorted(f, key=lambda c: -f[c]["cap"])[:CORE[seg]]}
         each = (1 - sum(big.values())) / len(got - set(big))
         return [{"c": c, "v": None if f[c][key] is None else round(f[c][key] * 100, 1), "w": round(100 * big.get(c, each), 3),
                  "p": int(c in got), "b": int(c in big)} for c in [*big, *(c for c in o if c in got and c not in big)]]
