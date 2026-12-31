@@ -149,7 +149,7 @@ def krx_day(day):
     j = krx("MDCSTAT01501", mktId="ALL", trdDd=day.replace("-", ""))
     out = [{new: (r.get(old) or "").replace(",", "") if new not in ("Name", "Dept") else r.get(old) or ""
             for old, new in KRX_COLS.items()} for r in j.get("OutBlock_1", [])]
-    if sum(num(r["Close"]) > 0 for r in out) < 1000:
+    if sum(num(r["Close"]) > 0 and num(r["High"]) >= num(r["Low"]) > 0 for r in out) < 1000:
         raise RuntimeError(f"KRX의 {day} 종목 시세가 비어 있습니다.")
     with open(final_path(day) + ".tmp", "w", encoding="utf-8", newline="") as f:
         w = csv.DictWriter(f, list(KRX_COLS.values()))

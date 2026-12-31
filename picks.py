@@ -110,7 +110,8 @@ class Market:
             r = self.daily[i] and self.daily[i].get(c)
             v = num(r.get(k)) if r else 0
             return v * raw[i] / num(r["Close"]) if v and num(r["Close"]) else raw[i]
-        if not raw[t + 1] or not self.daily[t + 1] or num(self.daily[t + 1].get(c, {}).get("Open")) <= 0 or px(t + 1, "High") <= px(t + 1, "Low"):
+        first = (self.daily[t + 1] or {}).get(c, {})
+        if not raw[t + 1] or num(first.get("Open")) <= 0 or num(first.get("High")) and num(first["High"]) <= num(first["Low"]):
             return {"s": "skip"}  # 거래정지이거나 하루 종일 상한가여서 살 수 없었던 경우
         e = px(t + 1, "Open")
         peak, sell = e, None
@@ -145,6 +146,12 @@ def summary(trades):
             "avg": round(st.fmean(x["r"] for x in d), 2), "ex": round(st.fmean(x["x"] for x in d), 2)}
 
 
+def renew(x, state):
+    if state:
+        x.pop("line", None)  # 판 뒤에는 매도 기준이 없다
+        x.update(state)
+
+
 def update(data, daily):
     rec = {}
     if os.path.exists(RECORD):
@@ -174,9 +181,10 @@ def update(data, daily):
             rec["now"] = {"d": mk.days[t], **s, "recent": recent}
         for x in rec["trades"]:
             if x["s"] not in CLOSED and x["d"] in at:
-                x.update(mk.follow(x["c"], at[x["d"]]) or {})
+                renew(x, mk.follow(x["c"], at[x["d"]]))
         for x in rec["now"]["recent"]:
-            x.update(mk.follow(x["c"], at[x["d"]]) or {})
+            if x["d"] in at:
+                renew(x, mk.follow(x["c"], at[x["d"]]))
     if json.dumps(rec) != before:
         os.makedirs(os.path.dirname(RECORD), exist_ok=True)
         with open(RECORD + ".tmp", "w", encoding="utf-8") as f:
