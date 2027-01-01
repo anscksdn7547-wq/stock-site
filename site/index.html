@@ -122,7 +122,7 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
   <div><h1>시장을 이긴 주식</h1><p id="asof">시세를 불러오는 중</p></div>
   <div id="market"></div>
 </header>
-<nav class="wrap" id="tabs" aria-label="화면"><button data-t="list">종목 목록</button><button data-t="sectors">업종 지도</button><button data-t="compare">종목 비교</button><button data-t="today">오늘의 변화</button><button data-t="picks">후보 찾기</button></nav>
+<nav class="wrap" id="tabs" aria-label="화면"><button data-t="list">종목 목록</button><button data-t="sectors">업종 지도</button><button data-t="compare">종목 비교</button><button data-t="today">오늘의 변화</button><button data-t="picks">추세 후보찾기</button></nav>
 <section class="filters" aria-label="검색 조건"><div class="wrap">
   <div class="row">
     <input id="q" data-on="list" type="search" placeholder="종목명, 초성(ㅅㅅㅈㅈ), 코드, 제품" aria-label="종목 검색" autocomplete="off">
@@ -467,7 +467,7 @@ function todayView(){
     const r=U.filter(o=>c.every(([k,a,b])=>o[k]!=null&&(a===''||o[k]>=a)&&(b===''||o[k]<=b))).sort((x,y)=>d*(x[k]-y[k])||y.cap-x.cap);
     return`<section><h3>${t}</h3><p class="note">${n0(r.length)}종목${k==='cap'&&r.length>6?', 시가총액이 큰 순':''}</p><ol>${r.slice(0,6).map(o=>`<li><button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>${m==='day'?'':f.day(o)}${f[m](o)}</li>`).join('')}</ol>${r.length?`<button data-all="${i}">목록에서 모두 보기</button>`:''}</section>`}).join('')}</div>`;
 }
-// ---------- 후보 찾기 ---------- 매일의 계산과 기록은 picks.py, 공식과 과거 시험은 research/daily.py
+// ---------- 추세 후보찾기 ---------- 매일의 계산과 기록은 picks.py, 공식과 과거 시험은 research/daily.py
 const PICK={k200:['코스피200','코스피200'],q150:['코스닥150','코스닥'],risk:['위험 신호','']};
 let pick='k200',pickDraw=()=>{};
 // 총점(평균 0, 표준편차 1)을 평균 50점, 표준편차 10점으로 바꿔 보여준다. 주제별 점수를 모두 더하면 총점이 된다
@@ -481,9 +481,9 @@ function scoreBox(o){
   return`<h3>후보 점수 ${grade(a[2]+own)}점, ${PICK[k][0]} ${P.now[k].n}종목 중 ${a[0]}위</h3><div class="why">${[...P.themes,'담고 있는 종목 가산점'].slice(0,v.length).map((t,i)=>`<span>${t}</span><i><u class="${v[i]<0?'neg':''}" style="width:${Math.abs(v[i])/m*50}%"></u></i><b>${sign(v[i])}</b>`).join('')}</div><p class="note" style="margin-bottom:20px">평균인 50점에서 주제마다 더하고 뺀 점수입니다. ${md(P.now.d)} 종가 기준${P.now[k].hot[o.code]?`<br>점수로는 ${P.now[k].hot[o.code]}위지만 한 달에 ${P.mood.hot*100}% 넘게 올라 순위 맨 뒤로 보냈습니다. 급하게 오른 종목은 새로 사지 않습니다.`:''}</p>`;
 }
 function pickView(){
-  const el=$('v-picks'),tabs=`<h2>후보 찾기</h2><p class="note">코스피200과 코스닥150에서 앞으로 2주에서 한 달 동안 다른 종목보다 더 오를 가능성이 큰 종목을 공식으로 다섯 개씩 고릅니다. 장이 끝날 때마다 순위를 새로 매겨서 1~5위에 들면 사고, 6위 아래로 밀리면 팝니다. 과거에 통했다고 앞으로도 통한다는 보장은 없습니다.</p>
+  const el=$('v-picks'),tabs=`<h2>추세 후보찾기</h2><p class="note">코스피200과 코스닥150에서 앞으로 2주에서 한 달 동안 다른 종목보다 더 오를 가능성이 큰 종목을 공식으로 다섯 개씩 고릅니다. 장이 끝날 때마다 순위를 새로 매겨서 1~5위에 들면 사고, 6위 아래로 밀리면 팝니다. 과거에 통했다고 앞으로도 통한다는 보장은 없습니다.</p>
   <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>`;pickDraw=()=>{};
-  if(P?.v!==6){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
+  if(P?.v!==6){el.innerHTML='<h2>추세 후보찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
   const N=P.now,z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c)||{code:c,name:c,c:[]},sg=(v,u='%',d=1)=>`<td class="${cl(v)}">${pc(v,u,d)}</td>`,num=(v,u='%')=>`<b class="${cl(v)}">${pc(v,u,1)}</b>`,p1=v=>pc(v,'%',1);
   const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60&&o.c.length?heat(o,[z-59,z]):'';
   if(pick==='risk'){

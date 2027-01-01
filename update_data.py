@@ -399,7 +399,7 @@ def build():
     try:
         chosen = picks.update(data, daily, index)
     except Exception as e:  # 후보 계산이 실패해도 시세는 갱신한다
-        print(f"::warning::후보 찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
+        print(f"::warning::추세 후보찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
         json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen}, f)
     return data
