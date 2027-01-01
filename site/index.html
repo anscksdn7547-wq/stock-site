@@ -468,8 +468,8 @@ function todayView(){
     return`<section><h3>${t}</h3><p class="note">${n0(r.length)}종목${k==='cap'&&r.length>6?', 시가총액이 큰 순':''}</p><ol>${r.slice(0,6).map(o=>`<li><button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>${m==='day'?'':f.day(o)}${f[m](o)}</li>`).join('')}</ol>${r.length?`<button data-all="${i}">목록에서 모두 보기</button>`:''}</section>`}).join('')}</div>`;
 }
 // ---------- 후보 찾기 ---------- 매일의 계산과 기록은 picks.py, 공식과 과거 시험은 research/daily.py
-const PICK={q150:['코스닥150','코스닥'],k200:['코스피200','코스피200'],risk:['위험 신호','']};
-let pick='q150',pickDraw=()=>{};
+const PICK={k200:['코스피200','코스피200'],q150:['코스닥150','코스닥'],risk:['위험 신호','']};
+let pick='k200',pickDraw=()=>{};
 // 총점(평균 0, 표준편차 1)을 평균 50점, 표준편차 10점으로 바꿔 보여준다. 주제별 점수를 모두 더하면 총점이 된다
 const point=v=>Math.round(10*v),grade=v=>Math.max(0,50+point(v)),sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v),r1=v=>Math.round(v*10)/10;
 // 다음 거래일이 새해 첫 거래일인지 (거래소는 그해의 마지막 평일에 쉬고, 새해 첫 거래일에는 한 시간 늦게 연다). notify.py의 newyear()와 같다
