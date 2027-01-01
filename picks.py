@@ -1,7 +1,8 @@
 """후보 찾기: 코스피200·코스닥150에서 날마다 다섯 종목씩 고른다. 공식을 만들고 검증한 과정은 research/daily.py
 
 - 신호 89가지를 편입 종목 안의 순위(0~250)로 바꾸고, 과거에서 배운 결정 나무 16묶음의 점수에 1년 추세 점수를 절반 비중으로 더한다
-- 이미 담고 있는 종목에는 가산점을 더해 순위를 매긴다. 1~5위에 들면 다음 거래일 시가에 사고, 6위 아래로 밀리면 다음 거래일 시가에 판다
+- 지수가 자기 평균보다 위에 있으면(좋은 시장) 최근 강한 종목에, 아래에 있으면(나쁜 시장) 최근 눌린 종목에 점수를 더 준다
+- 이미 담고 있는 종목에는 가산점을 더해 순위를 매긴다. 1~5위에 들면 다음 거래일 시가에 사고, 6위 아래로 밀리면 다음 거래일 시가에 판다. 한 달에 50% 넘게 오른 종목은 새로 사지 않는다
 - 다섯 종목을 같은 금액으로 시작하고, 판 돈으로 새 종목을 산다
 - 장이 끝나고 종가가 확정될 때마다 다시 계산한다. 갱신을 거른 날이 있으면 빠진 날부터 차례로 계산한다
 - record/record.json: 날마다 사고판 종목과 성적 (records 브랜치). 한 번 남긴 날은 고치지 않는다
@@ -24,7 +25,7 @@ RECORD = os.path.join(HERE, "record", "record.json")
 RESEARCH = os.path.join(HERE, "research")
 OUT = os.path.join(HERE, "site", "picks.json")
 SEG = {"k200": (0, 200), "q150": (1, 150)}  # 시장, 편입 수
-VER = 5  # 기록의 방식 번호. 방식이 바뀌면 예전 기록은 old에 보관하고 새로 센다
+VER = 6  # 기록의 방식 번호. 방식이 바뀌면 예전 기록은 old에 보관하고 새로 센다
 SPAN = ((1, 0), (5, 0), (20, 0), (60, 0), (120, 20))  # 비슷한 종목과 비교하는 기간
 dot = getattr(math, "sumprod", None) or (lambda a, b: sum(map(operator.mul, a, b)))
 
@@ -134,6 +135,13 @@ class Bars:
                 day, gap = y[1] / x[1], (y[0] or x[1]) / x[1]
                 break
         return {"day": day, "open": gap, "rest": day / gap}[part]
+
+    def level(self, m, t, n):
+        """t일까지 n거래일의 비교 지수 종가. 코스피200 지수를 모르는 날은 코스피가 움직인 만큼 움직였다고 본다"""
+        x, span, ix = self.index.get("ks200" if m == 0 else "kosdaq", {}), range(t - n + 1, t + 1), self.ix[m]
+        know = {i: x[self.days[i]][1] for i in span if x.get(self.days[i], (0, 0))[1]}
+        by = {i: min(know, key=lambda j: (abs(j - i), j)) for i in span} if know else {}
+        return [know[by[i]] * ix[i] / ix[by[i]] if know else ix[i] for i in span]
 
     def rows(self, c):
         """[시가, 고가, 저가, 종가, 기준가, 거래량, 거래대금, 시가총액]. 모르는 값은 None"""
@@ -350,6 +358,32 @@ def score(X, model):
     return total, [[(a - b) / sd for a, b in zip(v, mid)] for v in why]
 
 
+def mood(v, days):
+    """시장 상황: 지수가 여러 평균(20·40·60·80·120일) 가운데 몇 개 위에 있나. 모두 위면 1, 모두 아래면 -1"""
+    mean = [sum(v[-w:]) / w for w in days]
+    return sum((v[-1] > m) - (v[-1] < m) for m in mean) / len(days)
+
+
+def strong(S, t):
+    """최근 강세 [(평균 0, 표준편차 1로 바꾼 점수, 한 달 등락률)]. 하루 변동에 견준 한 달 상승률, 20일·60일 평균보다 위인 정도, 한 달 최저가에서
+    오른 정도를 편입 종목 안의 순위로 바꿔 더한다. research/daily.py의 strength()와 같은 계산이다"""
+    v, short = [], lambda q: q if q is None else array("f", [q])[0]  # 같은 값이 계산 오차로 달라 보이지 않게 32비트로 견준다
+    for s in S:
+        F = s["F"]
+        got = lambda w: [q for q in F[max(0, t + 1 - w):t + 1] if q is not None]
+        day = [F[i] / F[i - 1] - 1 for i in range(max(1, t - 59), t + 1) if F[i] and F[i - 1]]
+        month = F[t] / F[t - 20] - 1 if t >= 20 and F[t - 20] else None
+        a, b, sd = got(20), got(60), st.pstdev(day) if len(day) >= 48 else 0
+        v.append((*map(short, (month / sd if month is not None and sd else None, F[t] * len(a) / sum(a) if len(a) >= 16 else None,
+                               F[t] * len(b) / sum(b) if len(b) >= 48 else None, F[t] / min(a) if len(a) >= 16 else None)), month))
+    total = [0.0] * len(S)
+    for k in range(4):
+        q = sorted(x[k] for x in v if x[k] is not None)
+        r = [.5 if x[k] is None else (bisect.bisect_left(q, x[k]) + bisect.bisect_right(q, x[k]) - 1) / 2 / max(len(q) - 1, 1) for x in v]
+        total = [a + b for a, b in zip(total, even(r)[0])]
+    return list(zip(even(total)[0], [x[4] for x in v]))
+
+
 class Fund:
     """한 지수의 다섯 종목. b: 기록에 남는 상태 {v: {종목: 금액}, cash, in, out, nav, at: {종목: 산 날과 그 뒤 등락}, ...}"""
 
@@ -361,13 +395,17 @@ class Fund:
         return sum(bool(self.bars.stock(c, self.m)["V"][t]) for c in members) >= len(members) * .8
 
     def rank(self, t, members, row, peer):
-        """t일 순위 [(종목, 총점, 주제별 점수)]. 가산점을 더하기 전이다"""
+        """t일 점수 [(종목, 총점, 주제별 점수, 한 달에 너무 올랐는지)]와 시장 상황(-1~1). 가산점을 더하기 전이다"""
         S = {c: self.bars.stock(c, self.m) for c in sorted(members)}
         ok = [c for c, s in S.items() if s["M"][t] and s["V"][t] and c in row and not caution(row[c]) and sum(s["has"][:t + 1]) >= 120]
         f = [signals(S[c], self.bars.ix[self.m], t) | peer.get(c, {}) for c in ok]
         X = list(zip(*(place([q.get(k) for q in f]) for k in self.model["names"])))
         total, why = score(X, self.model)
-        return [(ok[i], total[i], why[i]) for i in range(len(ok))]
+        w, up = self.model["mood"], strong([S[c] for c in ok], t)
+        q = mood(self.bars.level(self.m, t, w["days"][-1]), w["days"])
+        add = [q * w["up" if q > 0 else "down"] * a for a, _ in up]  # 좋은 시장이면 최근 강한 종목에, 나쁜 시장이면 눌린 종목에
+        total, sd = even([a + b for a, b in zip(total, add)])
+        return [(c, total[i], [v / sd for v in (*why[i], add[i])], (up[i][1] or 0) > w["hot"]) for i, c in enumerate(ok)], q
 
     def move(self, b, t, whole):
         """어제 정한 대로 t일 시가에 사고팔고 t일 종가로 평가한다. 시세가 온전하지 않은 날은 바꾸지 않고 다음 날로 미룬다"""
@@ -414,12 +452,15 @@ class Fund:
     def decide(self, b, t, members, row, was, peer):
         """t일 종가로 순위를 다시 매겨 내일 시가에 사고팔 종목을 정한다. 화면에 보여줄 내용을 돌려준다. was: 하루 전 순위표"""
         n, plus = self.model["n"], self.model["bonus"]
-        o = sorted(self.rank(t, members, row, peer), key=lambda x: -x[1] - (plus if x[0] in b["v"] else 0))
-        top = [c for c, _, _ in o[:n]]
+        rows, q = self.rank(t, members, row, peer)
+        o = sorted(rows, key=lambda x: -x[1] - (plus if x[0] in b["v"] else 0))
+        hot = {x[0]: i + 1 for i, x in enumerate(o) if x[3] and x[0] not in b["v"]}  # 한 달에 너무 오른 새 종목은 맨 뒤로 {종목: 점수로 매긴 순위}
+        o.sort(key=lambda x: x[0] in hot)
+        top = [x[0] for x in o[:n]]
         b["in"], b["out"] = [c for c in top if c not in b["v"]], sorted(c for c in b["v"] if c not in top)
         b["log"].append({"d": self.bars.days[t], "in": b["in"], "out": b["out"], "top": top})
-        worth, now = sum(b["v"].values()) + b["cash"], {"n": len(o), "in": b["in"], "out": b["out"], "at": {}}
-        now["all"] = {c: [i + 1, was.get(c, [None])[0], round(s, 2), *(round(v, 2) for v in why)] for i, (c, s, why) in enumerate(o)}
+        worth, now = sum(b["v"].values()) + b["cash"], {"n": len(o), "in": b["in"], "out": b["out"], "at": {}, "mood": q, "hot": hot}
+        now["all"] = {c: [i + 1, was.get(c, [None])[0], round(s, 2), *(round(v, 2) for v in why)] for i, (c, s, why, _) in enumerate(o)}
         for c, a in b["at"].items():  # 산 날, 그 뒤의 등락률(종목, 지수), 지금 비중
             now["at"][c] = [a["d"], round((a["g"] - 1) * 100, 2), round((a["h"] - 1) * 100, 2), round(100 * b["v"][c] / worth, 1)]
         return now
@@ -498,7 +539,7 @@ def update(data, daily, index=None):
     if rec != load():
         write(RECORD, rec, separators=(",", ":"))
     seg = {k: {"log": b["log"][-60:], "nav": b["nav"], "done": b["done"][-300:]} for k, b in rec["seg"].items()}
-    write(OUT, {"v": VER, "now": rec["now"], "live": rec["live"], "since": rec["from"], "members": rec["members"], "seg": seg, "themes": list(model["themes"]),
-                "n": model["n"], "bonus": model["bonus"], "study": read(os.path.join(RESEARCH, "daily.json")),
+    write(OUT, {"v": VER, "now": rec["now"], "live": rec["live"], "since": rec["from"], "members": rec["members"], "seg": seg, "themes": [*model["themes"], "시장 상황"],
+                "n": model["n"], "bonus": model["bonus"], "mood": model["mood"], "study": read(os.path.join(RESEARCH, "daily.json")),
                 "risk": read(os.path.join(RESEARCH, "history.json"))["methods"]["risk"]}, separators=(",", ":"))
     return rec["now"]["d"]

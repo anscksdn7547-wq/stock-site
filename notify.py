@@ -3,7 +3,7 @@
 
 - 저장소 비밀값 TELEGRAM_TOKEN에 봇 토큰을 넣으면 켜진다. 없으면 아무것도 하지 않는다
 - 받는 사람은 봇에게 말을 건 사람이다. 저장소가 공개라서 대화 번호는 토큰으로 가려서 record/telegram.json에 적어 둔다
-- 같은 날의 내용은 한 번만 보낸다. 보내지 못하면 다음 갱신 때 다시 보내고, 그 사이 거른 날이 있으면 바뀐 내용을 함께 적는다
+- 같은 날의 내용은 한 번만 보낸다. 공식이 바뀌면 바뀐 목록을 다시 보낸다. 보내지 못하면 다음 갱신 때 다시 보내고, 그 사이 거른 날이 있으면 바뀐 내용을 함께 적는다
 """
 import datetime as dt
 import hmac
@@ -171,21 +171,22 @@ def main():
     except (OSError, ValueError):
         state = {}
     day, sent, chat = picks["now"]["d"], state.get("sent", ""), reveal(token, state.get("to"))
-    hello, again = not chat, os.environ.get("RESEND") == "1"
+    hello, again, new = not chat, os.environ.get("RESEND") == "1", state.get("v", 5) != picks["v"]
     if hello:
         chat = find(token)
         if not chat:
             return print("::warning::봇에게 말을 건 사람이 없습니다. 텔레그램에서 봇을 열고 '시작'을 누른 뒤 다시 실행해 주세요")
-    elif day <= sent and not again:
+    elif day <= sent and not again and not new:
         return print(f"텔레그램: {day} 내용은 이미 보냈습니다")
     hour = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).hour
     quiet = not (hello or 7 <= hour < 23)  # 밤에 보내게 되면 소리 없이
     intro = f"연결됐습니다. 거래일마다 순위가 새로 계산되면 이렇게 보내 드립니다. 1~{picks['n']}위에 들면 사고 {picks['n'] + 1}위 아래로 밀리면 팝니다."
-    for text in message(picks, read("site", "data.json"), sent if sent < day else "", os.environ.get("SITE", ""), intro if hello else ""):
+    change = "추천 공식이 바뀌어 순위를 다시 보냅니다. 앞서 보낸 목록 대신 이 목록을 보세요. 이제 시장이 좋으면 최근 강한 종목을, 나쁘면 최근 눌린 종목을 조금 더 높게 봅니다."
+    for text in message(picks, read("site", "data.json"), sent if sent < day else "", os.environ.get("SITE", ""), intro if hello else change if new else ""):
         call(token, "sendMessage", chat_id=chat, text=text, parse_mode="HTML",
              link_preview_options={"is_disabled": True}, disable_notification=quiet)
     with open(STATE, "w", encoding="utf-8") as f:
-        json.dump({"sent": day, "to": hide(token, chat) if hello else state["to"]}, f)
+        json.dump({"sent": day, "to": hide(token, chat) if hello else state["to"], "v": picks["v"]}, f)
     print(f"텔레그램: {day} 내용을 보냈습니다")
 
 

@@ -474,16 +474,16 @@ let pick='q150',pickDraw=()=>{};
 const point=v=>Math.round(10*v),grade=v=>Math.max(0,50+point(v)),sign=v=>(v>0?'+':v<0?'−':'')+Math.abs(v),r1=v=>Math.round(v*10)/10;
 // 다음 거래일이 새해 첫 거래일인지 (거래소는 그해의 마지막 평일에 쉬고, 새해 첫 거래일에는 한 시간 늦게 연다). notify.py의 newyear()와 같다
 const newYear=d=>{const day=864e5,off=x=>new Date(x).getUTCDay()%6===0;let a=Date.parse(d)+day,z=Date.UTC(+d.slice(0,4),11,31);while(off(a))a+=day;while(off(z))z-=day;return a>=z};
-const top1=()=>{const a=P?.v===5&&P.now[pick]?.all;return a?Object.keys(a).find(c=>a[c][0]===1):null};
+const top1=()=>{const a=P?.v===6&&P.now[pick]?.all;return a?Object.keys(a).find(c=>a[c][0]===1):null};
 function scoreBox(o){
-  const k=['k200','q150'].find(k=>P?.v===5&&P.now[k].all[o.code]);if(!k)return'';
+  const k=['k200','q150'].find(k=>P?.v===6&&P.now[k].all[o.code]);if(!k)return'';
   const a=P.now[k].all[o.code],own=P.now[k].at[o.code]?P.bonus:0,v=[...a.slice(3),...own?[own]:[]].map(point),m=Math.max(10,...v.map(Math.abs));
-  return`<h3>후보 점수 ${grade(a[2]+own)}점, ${PICK[k][0]} ${P.now[k].n}종목 중 ${a[0]}위</h3><div class="why">${[...P.themes,'담고 있는 종목 가산점'].slice(0,v.length).map((t,i)=>`<span>${t}</span><i><u class="${v[i]<0?'neg':''}" style="width:${Math.abs(v[i])/m*50}%"></u></i><b>${sign(v[i])}</b>`).join('')}</div><p class="note" style="margin-bottom:20px">평균인 50점에서 주제마다 더하고 뺀 점수입니다. ${md(P.now.d)} 종가 기준</p>`;
+  return`<h3>후보 점수 ${grade(a[2]+own)}점, ${PICK[k][0]} ${P.now[k].n}종목 중 ${a[0]}위</h3><div class="why">${[...P.themes,'담고 있는 종목 가산점'].slice(0,v.length).map((t,i)=>`<span>${t}</span><i><u class="${v[i]<0?'neg':''}" style="width:${Math.abs(v[i])/m*50}%"></u></i><b>${sign(v[i])}</b>`).join('')}</div><p class="note" style="margin-bottom:20px">평균인 50점에서 주제마다 더하고 뺀 점수입니다. ${md(P.now.d)} 종가 기준${P.now[k].hot[o.code]?`<br>점수로는 ${P.now[k].hot[o.code]}위지만 한 달에 ${P.mood.hot*100}% 넘게 올라 순위 맨 뒤로 보냈습니다. 급하게 오른 종목은 새로 사지 않습니다.`:''}</p>`;
 }
 function pickView(){
   const el=$('v-picks'),tabs=`<h2>후보 찾기</h2><p class="note">코스피200과 코스닥150에서 앞으로 2주에서 한 달 동안 다른 종목보다 더 오를 가능성이 큰 종목을 공식으로 다섯 개씩 고릅니다. 장이 끝날 때마다 순위를 새로 매겨서 1~5위에 들면 사고, 6위 아래로 밀리면 팝니다. 과거에 통했다고 앞으로도 통한다는 보장은 없습니다.</p>
   <div class="seg" id="pm">${Object.entries(PICK).map(([k,v])=>`<button data-m="${k}" aria-pressed="${k===pick}">${v[0]}</button>`).join('')}</div>`;pickDraw=()=>{};
-  if(P?.v!==5){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
+  if(P?.v!==6){el.innerHTML='<h2>후보 찾기</h2><p class="note">후보를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
   const N=P.now,z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c)||{code:c,name:c,c:[]},sg=(v,u='%',d=1)=>`<td class="${cl(v)}">${pc(v,u,d)}</td>`,num=(v,u='%')=>`<b class="${cl(v)}">${pc(v,u,1)}</b>`,p1=v=>pc(v,'%',1);
   const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60&&o.c.length?heat(o,[z-59,z]):'';
   if(pick==='risk'){
@@ -507,9 +507,13 @@ function pickView(){
   const dir=q=>{const d=q[4]-q[0],m=Math.max(...q)-Math.min(...q);return m<.03?'거의 없음':Math.abs(d)>=.6*m?(d>0?'높을수록 좋음':'낮을수록 좋음'):q[2]>=Math.max(q[0],q[4])?'중간이 좋음':d>0?'높으면 좋고 중간은 나쁨':'낮으면 좋고 중간은 나쁨'};
   const sig=a=>`<table class="log sig"><thead><tr><th>보는 것</th><th>주제</th><th>낮은 20%</th><th>높은 20%</th><th>방향</th></tr></thead><tbody>${a.map(([t,d,v,...q])=>`<tr><td>${d}</td><td>${t}</td>${lv(q[0])}${lv(q[4])}<td>${dir(q)}</td></tr>`).join('')}</tbody></table>`;
   const todo=fresh?`다음 거래일 아침에 ${Q.in.length}종목을 처음 삽니다.`:Q.in.length||Q.out.length?`다음 거래일 아침에 ${Q.out.length?`${Q.out.length}종목을 ${Q.in.length?'팔고 ':'팝니다.'}`:''}${Q.in.length?`${Q.in.length}종목을 삽니다.`:''}`:'사고팔 종목이 없습니다. 다섯 종목을 그대로 둡니다.';
+  const DA=P.mood.days,up=Math.round((Q.mood+1)/2*DA.length),good=Q.mood>0,skip=Object.keys(Q.hot).filter(c=>Q.hot[c]<=P.n);
+  const state=`${I} 지수가 최근 ${DA.join('·')}일 평균 ${DA.length}개${up===DA.length?'를 모두 넘어':up?` 가운데 ${up}개${good?'를':'만'} 넘어`:'를 모두 밑돌아'} ${good?'좋은':'나쁜'} 시장으로 봅니다. 최근 ${good?'강한':'눌린'} 종목의 점수를 ${Math.abs(Q.mood)<.5?'조금 ':''}더 높였습니다.`;
   el.innerHTML=`${tabs}<p class="verdict">${todo}</p>
   <p class="note">${md(N.d)} 종가로 정했습니다. 아침 시가에 사고파는 것을 기준으로 성적을 셉니다.${newYear(N.d)?' <b>새해 첫 거래일은 한 시간 늦은 오전 10시에 장이 열립니다.</b>':''} 점수는 ${T} 평균이 50점입니다.</p>
+  <p class="note" style="margin-top:6px"><b>지금 시장:</b> ${state}</p>
   <h3 style="margin-top:18px">1~${P.n}위</h3><ol class="pl">${L.map(row).join('')}</ol>
+  ${skip.length?`<p class="note">${names(skip)}: 점수로는 ${P.n}위 안이지만 한 달에 ${P.mood.hot*100}% 넘게 올라 사지 않습니다. 급하게 오른 종목을 따라 사지 않으려는 안전장치입니다.</p>`:''}
   ${Q.out.length?`<h3>팔 종목</h3><ol class="pl">${Q.out.map(row).join('')}</ol>`:''}
   <h3>다음 순위, 아직 사지 않는 종목</h3><p class="note">담고 있는 종목에는 가산점 ${plus}점을 줍니다. 새 종목이 그보다 뚜렷하게 좋을 때만 자리가 바뀌어서, 점수가 조금 흔들릴 때마다 사고파는 일을 막습니다.</p><ol class="pl">${order.filter(c=>!H[c]).filter(c=>!L.includes(c)).slice(0,P.n).map(row).join('')}</ol>
   <h3>따라 하는 방법</h3><ol class="how"><li><b>처음에는 1~${P.n}위를 같은 금액씩 삽니다.</b> 나중에 시작해도 그날의 1~${P.n}위를 같은 금액씩 사면 됩니다. 두 시장을 모두 하면 열 종목에 10%씩입니다. 위험 신호가 붙은 종목도 순위대로 삽니다. 빼고 골라 보니 과거 성적이 더 낮았습니다.</li>
@@ -531,24 +535,27 @@ function pickView(){
   <h3>얼마나 믿을 수 있나</h3>${pickTrust(pick,ST,sg,I,p1)}
   <h3>공식 설명</h3><ol class="how"><li><b>${LS.signals.length}가지를 잽니다.</b> 종목마다 며칠 사이의 움직임, 1년 추세, 비슷하게 움직이는 종목들과의 차이, 변동, 거래, 회사 크기 등을 시세만으로 계산하고, ${T} 안에서 몇 등인지로 바꿉니다.</li>
   <li><b>과거에서 배운 점수를 매깁니다.</b> 2000년부터 비슷한 등수였던 종목이 그 뒤 2주와 한 달 동안 다른 종목보다 더 올랐는지를 배운 16개 모형의 평균입니다.</li>
-  <li><b>1년 추세 점수를 절반 비중으로 더합니다.</b> 추세가 좋은 종목 안에서 잠깐 눌린 때를 고르게 됩니다.</li>
-  <li><b>담고 있는 종목에는 ${plus}점을 더해 순위를 매기고, 1~${P.n}위를 담습니다.</b> 가산점이 없으면 바뀌는 종목이 서너 배로 늘고, 비용 때문에 성적이 낮아졌습니다.</li></ol>
+  <li><b>1년 추세 점수를 절반 비중으로 더합니다.</b> 한 해 동안 꾸준히 오른 종목이 앞에 오게 됩니다.</li>
+  <li><b>시장 상황에 맞춰 점수를 고칩니다.</b> ${I} 지수가 최근 ${DA.join('·')}일 평균보다 높으면 좋은 시장으로 보고 최근 강한 종목에, 낮으면 나쁜 시장으로 보고 최근 눌린 종목에 점수를 더 줍니다. 나쁜 시장일 때 ${P.mood.down/P.mood.up}배 세게 봅니다. 최근 한 달 상승률, 20일과 60일 평균보다 얼마나 위인지, 한 달 최저가에서 얼마나 올랐는지로 강한 정도를 잽니다.</li>
+  <li><b>담고 있는 종목에는 ${plus}점을 더해 순위를 매기고, 1~${P.n}위를 담습니다.</b> 한 달에 ${P.mood.hot*100}% 넘게 오른 종목은 새로 사지 않습니다. 가산점이 없으면 바뀌는 종목이 서너 배로 늘고, 비용 때문에 성적이 낮아졌습니다.</li></ol>
   <p class="note" style="margin:14px 0 6px">점수에 영향을 주는 정도</p><div class="why share">${Object.entries(LS.themes).map(([t,v])=>`<span>${t}</span><i><u style="width:${v/Math.max(...Object.values(LS.themes))*100}%"></u></i><b>${Math.round(v/sum*100)}%</b>`).join('')}</div>
-  <p style="margin:22px 0 0;max-width:80ch;word-break:keep-all"><b>1년 동안 꾸준히 올랐지만 요즘은 잠깐 쉬고 있고, 거래나 변동이 지나치지 않고, 주식 수를 많이 늘리지 않은 종목이 높은 점수를 받습니다.</b></p>
+  <p style="margin:22px 0 0;max-width:80ch;word-break:keep-all"><b>1년 동안 꾸준히 올랐고, 거래나 변동이 지나치지 않고, 주식 수를 많이 늘리지 않은 종목이 높은 점수를 받습니다. 시장이 나쁠 때는 그 가운데 최근 눌린 종목이 앞에 옵니다.</b></p>
+  <p class="note" style="margin:8px 0">눌린 종목이 다시 오를지 더 내릴지는 어떤 지표로도 미리 가려내지 못했습니다. 그래서 한 종목에 걸지 않고 다섯 종목으로 나누고, 순위가 밀리면 팝니다.</p>
   <p class="note">영향이 큰 신호 10가지입니다. 점수는 그 값이 낮은 쪽 20% 종목과 높은 쪽 20% 종목이 평균보다 더 받거나 덜 받은 점수입니다.</p>${sig(LS.signals.slice(0,10))}
   <details><summary>나머지 ${LS.signals.length-10}가지 보기</summary>${sig(LS.signals.slice(10))}</details>`;
   pickDraw=()=>{if(!$('pyear')?.clientWidth)return;draw($('pyear'),Y.map(v=>v[0]),[{n:`${I} 지수 대비`,v:Y.map(([,v])=>r1(v[0]-v[1])),t:Y.map(([,v])=>`후보 ${p1(v[0])}, 지수 ${p1(v[1])}`)}],'bar','%p');
     if($('pnav'))draw($('pnav'),live.map(v=>v[0]),[{n:'후보',c:'--s1',v:live.map(v=>(v[1]/live[0][1]-1)*100)},{n:I,c:'--s2',v:live.map(v=>(v[2]/live[0][2]-1)*100)}],'line','%')};pickDraw();
 }
 function pickTrust(k,S,sg,I,p1){
-  const U=S.unseen,R=S.seg[k],q=k==='q150',rows=q?[['next_kosdaq','코스닥 151~320위 종목'],['old_q150','코스닥150에 해당하는 종목']]:[['next_kospi','코스피 201~320위 종목'],['old_k200','코스피200에 해당하는 종목']];
-  return`<p class="note">공식을 확정한 뒤, 이 공식을 정할 때 쓰지 않은 자료로 채점했습니다. 예전 방식을 확인할 때 한 번 본 자료라 완전히 새로운 시험은 아닙니다. ${q?'1990년대는 3년뿐이고 1999년 한 해의 급등이 결과를 좌우해 참고만 할 수준입니다.':'1990년대는 4년뿐이라 참고만 할 수준입니다.'}</p>
+  const U=S.unseen,R=S.seg[k],q=k==='q150',rows=q?[['low_kosdaq','코스닥 321~500위 종목'],['old_q150','코스닥150에 해당하는 종목']]:[['low_kospi','코스피 321~450위 종목'],['old_k200','코스피200에 해당하는 종목']];
+  return`<p class="note">공식을 확정한 뒤, 이 공식을 정할 때 쓰지 않은 자료로 채점했습니다. ${q?'코스닥 321~500위':'코스피 321~450위'} 종목은 이번에 처음 쓴 자료입니다. ${q?'1990년대는 3년뿐이고 1999년 한 해의 급등이 결과를 좌우해 참고만 할 수준입니다.':'1990년대는 4년뿐이고 예전 공식을 확인할 때도 본 자료라 참고만 할 수준입니다.'}</p>
   <table class="cmp"><thead><tr><th>쓰지 않은 자료</th><th>후보</th><th>종가에 매매</th><th>${I}</th><th>고르지 않고 모두</th><th>이긴 해</th></tr></thead><tbody>${rows.filter(r=>U?.[r[0]]).map(([a,t])=>{const u=U[a];return`<tr><td>${Object.keys(u.years)[0]}~${u.to.slice(0,4)}년 ${t}</td>${sg(u.robust[1])}${sg(u.close[1])}${sg(u.b)}${sg(u.all)}<td>${u.won}/${u.of}</td></tr>`}).join('')}</tbody></table>
   <p style="margin:18px 0 0"><b>앞으로의 성적은 과거보다 낮을 수 있습니다</b></p><ul class="how">
-  <li>방법을 고르는 동안 2005~2026년 성적을 여러 번 확인했습니다. 배우지 않은 해로만 채점했어도 과거 성적이 실제 실력보다 좋게 나왔을 수 있습니다.</li>
+  <li>방법을 고르는 동안 2005~2026년 성적을 여러 번 확인했습니다. 최근 강한 종목을 보는 방법만 600가지 넘게 견줬습니다. 배우지 않은 해로만 채점했어도 과거 성적이 실제 실력보다 좋게 나왔을 수 있습니다.</li>
+  <li>시장 상황을 보는 규칙은 2027년 1월 1일에 더했습니다. 두 시장을 합쳐 최근 4년만 보면 이 규칙이 없을 때보다 낫지 않았고, 크게 떨어지는 때는 조금 더 깊었습니다.</li>
   <li>며칠 사이의 움직임을 이용하는 방식이라 따라 하는 사람이 많아지면 효과가 줄어듭니다. 실제로 ${R.recent[0]}년부터의 성적은 그 전보다 낮았습니다.</li>
   <li>과거의 편입 명단은 공개된 자료가 없어 선정 방식대로 다시 만들었습니다. ${P.since<=P.live?`지금은 실제 명단을 쓰고, 6월과 12월에 같은 방식으로 바꿉니다.`:'실제 명단과 몇 종목 다를 수 있습니다.'}</li>
-  <li>지금 공식은 ${S.to.slice(0,4)}년까지의 자료로 배웠습니다. 해마다 새로 배우는 것을 전제로 시험했습니다.${S.aged?` 새로 배우지 않고 3년을 묵혀 쓰면 한 해 평균이 ${p1(S.aged[k][0])}에서 ${p1(S.aged[k][1])}로 낮아졌습니다(2009년 이후).`:''}</li></ul>
+  <li>지금 공식은 ${S.to.slice(0,4)}년까지의 자료로 배웠습니다. 해마다 새로 배우는 것을 전제로 시험했습니다.${S.aged?` 새로 배우지 않고 3년을 묵혀 쓰면 한 해 평균이 ${p1(S.aged[k][0])}에서 ${p1(S.aged[k][1])}로 ${S.aged[k][1]<S.aged[k][0]-1?'낮아졌습니다':'비슷했습니다'}(2009년 이후).`:''}</li></ul>
   <details><summary>조건을 바꿔 본 결과</summary><table class="cmp"><thead><tr><th>바꾼 점</th><th>후보</th><th>12번 평균</th><th>${I}</th><th>이긴 해</th><th>최대 하락</th></tr></thead><tbody>${Object.entries({'지금 공식':[R.r,R.b,R.won,R.of,R.dd,R.robust[1]],...R.tests}).map(([t,v])=>`<tr><td>${t}</td>${sg(v[0])}${v[5]==null?'<td>–</td>':sg(v[5])}${sg(v[1])}<td>${v[2]}/${v[3]}</td><td>${pc(v[4],'%',0)}</td></tr>`).join('')}</tbody></table></details>`;
 }
 const VIEW={list,picks:pickView,sectors:sectorView,compare:compareView,today:todayView};

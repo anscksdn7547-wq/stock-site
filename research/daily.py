@@ -2,7 +2,7 @@
 """시장마다 5종목을 고르는 공식 만들기와 검증 (코스피200·코스닥150). 결과: daily.json, model.json, seed.json.gz, start.json
 
 준비: pip install numpy pandas pyarrow numba lightgbm
-실행: python3 research/daily.py <자료 폴더> <작업 폴더> [--open]   (코어 4개로 약 40분. --open 은 마지막 채점까지. 끝낸 단계는 건너뛴다)
+실행: python3 research/daily.py <자료 폴더> <작업 폴더> [--open]   (코어 4개로 약 50분. --open 은 마지막 채점까지. 끝낸 단계는 건너뛴다)
 자료 폴더: 1995~2026년 marcap-YYYY.parquet → mYYYY.parquet (FinanceData/marcap, 상장폐지 종목 포함),
           year_ks11·year_kq11·year_ks200/YYYY.csv → ks11-YYYY.csv 등 (FinanceData/fdr_krx_data_cache)
           members.json {"d": 날짜, "k200": [코드], "q150": [코드]} 실제 편입 명단. 사이트 기록을 처음부터 새로 시작할 때만 필요하다
@@ -12,15 +12,22 @@
    추세·안정성·거래 등 1개월~1년 신호 57가지, 며칠 사이의 움직임 22가지, 비슷하게 움직이는 10종목과 비교한 신호 10가지.
 2. 배운 점수: "이런 순위였던 종목이 다음 10거래일(또는 20거래일)에 편입 종목 평균보다 얼마나 더 올랐나"를 결정 나무 묶음(LightGBM)
    16개가 서로 다른 날의 자료로 배운다. 16개 점수를 표준화해 똑같은 비중으로 더한다.
-3. 추세 점수: 1년 추세를 재는 네 가지 방법의 평균 순위. 배운 점수에 절반 비중으로 더하고, 합을 다시 표준화한 것이 총점이다.
-4. 5종목 규칙: 이미 담고 있는 종목에는 총점에 가산점(BONUS)을 더해 순위를 매긴다. 1~5위에 들면 다음 거래일 시가에 사고,
+3. 추세 점수: 1년 추세를 재는 네 가지 방법의 평균 순위. 배운 점수에 절반 비중으로 더하고, 합을 다시 표준화한다.
+4. 시장 상황: 비교 지수가 20·40·60·80·120일 평균 가운데 몇 개 위에 있는지를 -1(모두 아래)~+1(모두 위)로 나타낸다.
+   위쪽이면 최근 강한 종목에 최대 UP, 아래쪽이면 최근 눌린 종목에 최대 DOWN만큼 점수를 더하고 다시 표준화한 것이 총점이다.
+   최근 강세는 하루 변동에 견준 한 달 상승률, 20일·60일 평균보다 위인 정도, 한 달 최저가에서 오른 정도의 순위를 더한 것이다.
+5. 5종목 규칙: 이미 담고 있는 종목에는 총점에 가산점(BONUS)을 더해 순위를 매긴다. 1~5위에 들면 다음 거래일 시가에 사고,
    6위 아래로 밀리면 다음 거래일 시가에 판다. 다섯 종목을 같은 금액으로 시작하고, 판 돈으로 새 종목을 산다.
+   한 달에 HOT보다 더 오른 종목은 새로 사지 않는다 (담고 있던 종목은 그대로 둔다).
 
 검증
 - walk: 해마다 그 전 자료로만 배운 공식으로 다음 한 해를 고른 성적 (2005~2026). 화면의 성적은 모두 이것이다.
 - robust: 다섯 종목뿐이라 우연의 몫이 크다. 후보를 무작위로 4분의 3만 남기고 다시 고르기를 12번 되풀이한 성적도 함께 본다.
-- unseen: 공식을 정할 때 쓰지 않고, 확정한 뒤에 채점한 자료. (가) 1996~1999년 (나) 편입 종목 바로 다음 순위의 종목들.
-  (이 자료는 2026년 12월 31일 이전 방식(10위 안·30위 밖)을 확인할 때도 한 번 쓰였다.)
+- unseen: 공식을 확정한 뒤에 채점한 자료. low 코스피 321~450위와 코스닥 321~500위 종목은 이 공식을 확인하는 데 처음 썼다.
+  old 1996~1999년은 예전 공식을 확인할 때도 쓰였다. next 편입 종목 바로 다음 순위(320위까지)의 종목들은
+  4번의 비중(UP, DOWN)을 고를 때 편입 종목과 함께 썼으므로 새로운 시험이 아니다.
+- 4번은 2027년 1월 1일에 더했다. 최근 강세를 보는 방법 600여 가지를 견줘 골랐고, 늘 강한 종목을 더 높게 보면 오히려 덜 벌었다.
+  처음 고른 비중(좋을 때 .5, 나쁠 때 .25)은 next 종목에서 예전 공식보다 못해 버렸고, 다시 정한 지금 비중은 low 종목에서도 나았다.
 - 편입 명단: 과거 명단이 공개 자료에 없어 선정 방식대로 재현한다. 4월 말·10월 말까지 6개월 평균 시가총액 순,
   거래대금 하위 15% 제외, 기존 종목은 정원의 110%까지 유지, 6월·12월 중순에 교체. 그 시점까지의 자료만 쓴다.
 """
@@ -41,6 +48,7 @@ SEG = {"k200": (0, 200, "ks200"), "q150": (1, 150, "kq11")}  # 시장, 편입 �
 LEAVES, TREES = 16, 200  # 나무 한 그루의 잎, 나무 수
 MODELS = [10] * 8 + [20] * 8  # 모형마다 내다보는 기간(거래일). 한 번만 배우면 우연에 따라 성적이 크게 달라져서, 서로 다른 표본으로 여러 번 배워 평균을 낸다
 TREND, TREND_W = ("m250_20", "mad2", "irm250_20", "clen250"), .5
+MOOD, UP, DOWN, HOT = (20, 40, 60, 80, 120), .25, .75, .5  # 시장 상황을 보는 지수 평균(거래일), 좋을 때 강한 종목과 나쁠 때 눌린 종목에 줄 비중, 새로 사지 않는 한 달 상승률
 SLOTS, BONUS, COST = 5, 1., .004  # 담는 종목 수, 담고 있는 종목에 주는 가산점(총점의 표준편차 단위), 왕복 비용
 FIRST, LAST = 2005, 2026
 SPANS = ((2005, 2008), (2009, 2013), (2014, 2017), (2018, 2022), (2023, 2026))
@@ -56,14 +64,14 @@ np.seterr(all="ignore")
 
 
 # ── 자료 ──────────────────────────────────────────────────────────────
-def load(folder, years):
-    """시장별 시가총액 320위 안에 든 적이 있는 종목만 읽는다 (메모리 절약)"""
+def load(folder, years, top=320):
+    """시장별 시가총액 top위 안에 든 적이 있는 종목만 읽는다 (메모리 절약)"""
     names, read = set(), pd.read_parquet
     for y in years:
         d = read(f"{folder}/m{y}.parquet", columns=["Date", "Code", "Marcap", "MarketId"])
         d["Code"] = d.Code.str.zfill(6)
         d = d[d.MarketId.isin(["STK", "KSQ"]) & (d.Code.str[-1] == "0") & d.Date.isin(sorted(d.Date.unique())[::10])]
-        names |= set(d.Code[d.groupby(["Date", "MarketId"]).Marcap.rank(ascending=False) <= 320])
+        names |= set(d.Code[d.groupby(["Date", "MarketId"]).Marcap.rank(ascending=False) <= top])
 
     def some(path, columns=None):
         d = read(path, columns=columns)
@@ -83,8 +91,9 @@ def index(folder, days, name, col, years):
     return pd.Series(np.where(x[col] > 0, x[col], x.Close).astype(float)).ffill().values
 
 
-def membership(p, kosdaq, years):
-    """날짜 x 종목: 1 코스피200, 2 코스닥150, 3 코스피 다음 순위(320위까지), 4 코스닥 다음 순위(320위까지), 0 그 밖"""
+def membership(p, kosdaq, years, tail=False):
+    """날짜 x 종목: 1 코스피200, 2 코스닥150, 3 코스피 다음 순위(320위까지), 4 코스닥 다음 순위(320위까지), 0 그 밖.
+    tail: 더 작은 종목만. 3 코스피 321~450위, 4 코스닥 321~500위"""
     days, has = list(p["days"]), p["Close"] > 0
     cap, amt, cnt = (np.cumsum(np.nan_to_num(x).astype(float), 0) for x in (p["Marcap"], p["Amount"], has))
     out, cur = np.zeros(has.shape, np.int8), {0: set(), 1: set()}
@@ -97,6 +106,9 @@ def membership(p, kosdaq, years):
             k = np.nonzero(has[z - 1] & (kosdaq[z - 1] == bool(m)) & ~p["bad"][z - 1] & (cnt[z - 1] - cnt[a] >= (z - a) * .9))[0]
             liquid = set(k[np.argsort(-(amt[z - 1] - amt[a])[k])[:int(len(k) * .85)]])
             o = [c for c in k[np.argsort(-(cap[z - 1] - cap[a])[k])] if c in liquid]
+            if tail:
+                out[s:end, o[320:(450, 500)[m]]] = m + 3
+                continue
             top = o[:int(size * .9)]
             stay = [c for c in o[int(size * .9):int(size * 1.1)] if c in cur[m]]
             cur[m] = set((top + stay + [c for c in o[int(size * .9):] if c not in stay])[:size])
@@ -105,15 +117,22 @@ def membership(p, kosdaq, years):
     return out
 
 
-def prepare(folder, work, years):
+def prepare(folder, work, years, above=None):
+    """above: 이미 만든 묶음 1~4의 폴더. 주어지면 그 묶음들에 들지 않은 더 작은 종목으로 만든다"""
     os.makedirs(work, exist_ok=True)
-    p = load(folder, years)
+    p = load(folder, years, 540 if above else 320)
     days = list(p["days"])
     ix = {k + c[0]: index(folder, days, k, c, years) for k in ("ks11", "ks200", "kq11") for c in ("Close", "Open")}
     # 그날 속한 시장의 지수 등락률. 상장 전은 상장한 시장으로 채운다
     kq = pd.DataFrame(np.where(np.isfinite(p["Close"]), np.isclose(p["index"], ix["kq11C"][:, None]), np.nan)).ffill().bfill().values > 0
     p["rx"] = np.where(kq, *(np.r_[np.nan, ix[k][1:] / ix[k][:-1] - 1][:, None] for k in ("kq11C", "ks11C")))
-    mem = membership(p, kq, years)
+    mem = membership(p, kq, years, bool(above))
+    if above:
+        used, codes = np.load(f"{above}/mem.npy") > 0, np.load(f"{above}/meta.npz")["codes"]
+        at = pd.Series(range(len(p["codes"])), index=p["codes"]).reindex(codes)
+        w = at.notna().values
+        q = at[w].astype(int).values
+        mem[:, q] = np.where(used[:, w], 0, mem[:, q])
     ok = (mem > 0) & (p["Close"] > 0) & (p["Volume"] > 0) & ~p["bad"] & (np.cumsum(np.isfinite(p["Close"]), 0) >= 120)
     for k in RAW:
         np.save(f"{work}/{k}.npy", p[k].astype("f8"))
@@ -370,9 +389,18 @@ def z(v, t):
     return ((v - s.transform("mean")) / s.transform(lambda x: x.std(ddof=0))).values
 
 
+def wide(a):
+    """날짜 x 종목 표를 날마다 평균 0, 표준편차 1로"""
+    ok = np.isfinite(a)
+    n = ok.sum(1)[:, None]
+    m = np.where(ok, a, 0).sum(1)[:, None] / n
+    return (a - m) / np.sqrt((np.where(ok, a - m, 0) ** 2).sum(1)[:, None] / n)
+
+
 @nb.njit(cache=True)
-def trade(S, O, F, buy, sell, n, keep, bonus, cost, t0, even):
+def trade(S, O, F, buy, sell, hot, n, keep, bonus, cost, t0, even):
     """5종목 규칙. t일 총점(담고 있는 종목은 +가산점)으로 순위를 매겨 t+1일 시가에 바꾼다. keep위 밖이면 팔고 빈 자리만큼 n위 안에서 산다.
+    hot[t, j]인 종목은 담고 있지 않으면 순위 맨 뒤로 보낸다.
     돌려주는 것: 시가→시가 수익률, 교체율, 거래 [(종목, 산 날, 판 날)], 종목 수, 바뀐 종목 수"""
     T, N = S.shape
     v, cash, ent, a = np.zeros(N), 1., np.full(N, -1, np.int64), np.empty(N)
@@ -386,6 +414,8 @@ def trade(S, O, F, buy, sell, n, keep, bonus, cost, t0, even):
             continue
         for j in range(N):
             a[j] = -S[t, j] - (bonus if ent[j] >= 0 else 0.) if np.isfinite(S[t, j]) else np.inf
+            if ent[j] < 0 and hot[t, j]:
+                a[j] += 1e9
         o = np.argsort(a, kind="mergesort")
         stay = np.zeros(N, np.bool_)
         stay[o[:min(m, keep)]] = True
@@ -446,26 +476,46 @@ class Group:
         self.buy, self.sell = live & ~(one & (self.O > before)), live & ~(one & (self.O < before)) | gone  # 상한가 잠김이면 못 사고 하한가 잠김이면 못 판다
         b = bench or {0: "ks200", 1: "kq11"}[(g - 1) % 2]
         self.ic, self.io, self.kc, self.ko = meta[b + "C"], meta[b + "O"], meta["ks11C"], meta["ks11O"]
-        self.X = np.load(f"{src}/X{g}.npy", mmap_mode="r")
+        self.X, self.month = np.load(f"{src}/X{g}.npy", mmap_mode="r"), self.F / lag(self.F, 20) - 1
 
-    def score(self, w=TREND_W, models=range(len(MODELS)), raw=None):
+    def mood(self):
+        """시장 상황: 비교 지수가 여러 평균 가운데 몇 개 위에 있나. 모두 위면 1, 모두 아래면 -1"""
+        k = pd.Series(self.ic)
+        return sum(np.sign(k / k.rolling(w).mean() - 1).fillna(0).values for w in MOOD) / len(MOOD)
+
+    def strength(self):
+        """최근 강세 (날짜 x 종목, 그날 편입 종목 안에서 평균 0, 표준편차 1). picks.py의 strong()과 같은 계산이다"""
+        F, has, out = self.F, np.isfinite(self.grid(np.ones(len(self.t)))), 0
+        for a in (self.month / std(F / lag(F, 1) - 1, 60), F / mean(F, 20), F / mean(F, 60), F / low(F, 20)):
+            r = pd.DataFrame(np.where(has, a, np.nan)).rank(axis=1).values - 1
+            r = r / np.maximum(np.isfinite(r).sum(1) - 1, 1)[:, None]
+            out = out + wide(np.where(has, np.where(np.isfinite(r), r, .5), np.nan))
+        return wide(out)
+
+    def tilt(self, up=UP, down=DOWN):
+        """시장 상황에 맞춰 더할 점수: 좋을 때는 최근 강한 종목에, 나쁠 때는 최근 눌린 종목에"""
+        q = self.mood()
+        return (np.where(q > 0, up, down) * q)[:, None] * self.strength()
+
+    def score(self, w=TREND_W, models=range(len(MODELS)), raw=None, up=UP, down=DOWN):
         """날짜 x 종목 총점 (그날 편입 종목 안에서 평균 0, 표준편차 1). raw: 모형별 점수 (없으면 predict()가 남긴 해마다의 점수)"""
         trend = sum(self.X[:, ALL.index(k)].astype(float) for k in TREND)
         s = z(sum(z(np.load(f"{self.src}/P{self.g}-{i}.npy") if raw is None else raw[i], self.t) for i in models), self.t) if len(models) else 0
-        return self.grid(z(s + w * z(trend, self.t), self.t))
+        s = self.grid(z(s + w * z(trend, self.t), self.t))
+        return wide(s + self.tilt(up, down)) if up or down else s
 
     def grid(self, v):
         S = np.full(self.F.shape, np.nan)
         S[self.t, self.j] = v
         return S
 
-    def run(self, S, n=SLOTS, bonus=BONUS, cost=COST, first=FIRST, late=0, at="open", even=0, keep=None):
-        """하루 수익률(포트폴리오, 지수, 코스피)과 거래 목록. late: 며칠 늦게 따라 사는지, keep: 몇 위 밖에서 파는지"""
+    def run(self, S, n=SLOTS, bonus=BONUS, cost=COST, first=FIRST, late=0, at="open", even=0, keep=None, hot=HOT):
+        """하루 수익률(포트폴리오, 지수, 코스피)과 거래 목록. late: 며칠 늦게 따라 사는지, keep: 몇 위 밖에서 파는지, hot: 한 달에 이보다 더 오른 종목은 새로 사지 않는다"""
         P = self.O if at == "open" else self.F
         t0 = max(int(np.searchsorted(self.days, str(first))) - 2, int(self.t.min()))
         nxt = lambda a, last: np.r_[a[2:] / a[1:-1] - 1, last / a[-1] - 1, np.nan]
-        S = np.vstack([S[:1].repeat(late, 0) * np.nan, S[:len(S) - late]]) if late else S
-        r, to, log, num, chg = trade(S, P, self.F, self.buy, self.sell, n, keep or n, bonus, cost, t0, even)
+        S, up = (np.vstack([a[:1].repeat(late, 0) * np.nan, a[:len(a) - late]]) if late else a for a in (S, self.month))
+        r, to, log, num, chg = trade(S, P, self.F, self.buy, self.sell, up > hot, n, keep or n, bonus, cost, t0, even)
         i, k = ((self.io, self.ko) if at == "open" else (self.ic, self.kc))
         return dict(r=r, b=nxt(i, self.ic[-1]), k=nxt(k, self.kc[-1]), to=to, log=log, num=num, chg=chg)
 
@@ -543,7 +593,11 @@ def study(a):
              "비용을 1.5배로 (0.6%)": dict(cost=.006), "비용을 두 배로 (0.8%)": dict(cost=.008), "아침 시가 대신 그날 종가에 사고팔기": dict(at="close"),
              "하루 늦게 따라 하기": dict(late=1), "사흘 늦게 따라 하기": dict(late=3), "3종목만": dict(n=3), "7종목": dict(n=7), "10종목": dict(n=10), "20종목": dict(n=20),
              "한 달마다 비중을 다시 똑같이": dict(even=20)}
-    rows = {k: (G.stat(G.run(S, **kw)), G.robust(S, **kw)) for k, kw in tests.items()}
+    plain = G.score(up=0, down=0)  # 시장 상황을 보기 전의 점수
+    rows = {k: (G.stat(G.run(q, hot=np.inf)), G.robust(q, hot=np.inf)) for k, q in {
+        "시장 상황을 보지 않고 (2026년까지의 공식)": plain, "시장과 상관없이 늘 최근 강한 종목을 더 높게": wide(plain + .5 * G.strength()),
+        f"한 달에 {HOT:.0%} 넘게 오른 종목도 사기": S}.items()}
+    rows |= {k: (G.stat(G.run(S, **kw)), G.robust(S, **kw)) for k, kw in tests.items()}
     for k, kw in {"추세 점수 없이 배운 점수만": dict(w=0), "추세 비중 두 배": dict(w=2 * TREND_W), "추세 점수만": dict(models=[], w=1),
                   "2주(10거래일)를 내다보는 모형만": dict(models=range(8)), "한 달(20거래일)을 내다보는 모형만": dict(models=range(8, 16)),
                   "모형을 반으로 나눠 한쪽만": dict(models=range(0, 16, 2)), "나머지 반만": dict(models=range(1, 16, 2))}.items():
@@ -638,7 +692,7 @@ def export(work, year, name):
             m["leaf"] += [float(f"{float(x):.5g}") for x in q["leaf_value"]]
         out.append(m)
     with open(os.path.join(HERE, name), "w", encoding="utf-8") as f:
-        json.dump({"names": ALL, "themes": {k: list(v) for k, v in THEMES.items()}, "trend": TREND, "trend_w": TREND_W, "n": SLOTS, "bonus": BONUS, "cost": COST,
+        json.dump({"names": ALL, "themes": {k: list(v) for k, v in THEMES.items()}, "trend": TREND, "trend_w": TREND_W, "mood": {"days": MOOD, "up": UP, "down": DOWN, "hot": HOT}, "n": SLOTS, "bonus": BONUS, "cost": COST,
                    "models": out}, f, ensure_ascii=False, separators=(",", ":"))
 
 
@@ -662,6 +716,8 @@ def learned(work):
         for k, text in v.items():
             q = ALL.index(k)
             out.append([theme, text, round(float(np.abs(c[:, q]).mean()), 3), *(round(float(c[fifth[:, q] == i, q].mean()), 2) for i in range(5))])
+    v = [np.abs(G.tilt()[G.days >= f"{LAST - 4}-01-01"]) for G in (Group(work, g) for g in (1, 2))]
+    size["시장 상황"] = round(float(np.concatenate([x[np.isfinite(x)] for x in v]).mean()), 3)
     return {"themes": size, "signals": sorted(out, key=lambda r: -r[2])}
 
 
@@ -714,7 +770,7 @@ def fill(folder):
 
 
 def main(folder, work, hidden=True):
-    new, old, n = f"{work}/new", f"{work}/old", len(MODELS)
+    new, old, small, n = f"{work}/new", f"{work}/old", f"{work}/low", len(MODELS)
     if not os.path.exists(f"{new}/meta.npz"):
         prepare(folder, new, range(1998, LAST + 1))
     print("자료", flush=True)
@@ -738,9 +794,13 @@ def main(folder, work, hidden=True):
                 prepare(folder, old, range(1995, 2000))
                 pool.map(part, [(old, i, 2) for i in range(2)], 1)
                 pool.map(ranks, [(old, g, 2) for g in (1, 2)], 1)
-            pool.map(predict, [(new, old, g, i, LAST + 1) for g in (1, 2) for i in range(n)] + [(new, new, g, i, 0) for g in (3, 4) for i in range(n)], 1)
-            keys = ("old_k200", "old_q150", "next_kospi", "next_kosdaq")
-            out["unseen"] = dict(zip(keys, pool.map(unseen, [(old, 1, "1996-05", 1999), (old, 2, "1997-08", 1999), (new, 3, FIRST, LAST), (new, 4, FIRST, LAST)], 1)))
+            if not os.path.exists(f"{small}/X4.npy"):
+                prepare(folder, small, range(1998, LAST + 1), new)
+                pool.map(part, [(small, i, 8) for i in range(8)], 1)
+                pool.map(ranks, [(small, g, 8) for g in (3, 4)], 1)
+            pool.map(predict, [(new, old, g, i, LAST + 1) for g in (1, 2) for i in range(n)] + [(new, src, g, i, 0) for src in (new, small) for g in (3, 4) for i in range(n)], 1)
+            keys = ("old_k200", "old_q150", "next_kospi", "next_kosdaq", "low_kospi", "low_kosdaq")
+            out["unseen"] = dict(zip(keys, pool.map(unseen, [(old, 1, "1996-05", 1999), (old, 2, "1997-08", 1999), *((src, g, FIRST, LAST) for src in (new, small) for g in (3, 4))], 1)))
             print("열어 보지 않은 자료", json.dumps({k: [v[q] for q in ("r", "b", "all", "t", "all_t", "won", "of", "robust", "close")] for k, v in out["unseen"].items()}), flush=True)
         elif os.path.exists(os.path.join(HERE, "daily.json")):  # 한 번 채점한 결과는 그대로 둔다
             with open(os.path.join(HERE, "daily.json"), encoding="utf-8") as f:
