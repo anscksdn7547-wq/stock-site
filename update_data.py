@@ -17,6 +17,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import flow
 import picks
 
 RAW = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/{}/data/"
@@ -28,7 +29,7 @@ CACHE = os.path.join(HERE, "cache")
 KRX_INDEX = os.path.join(CACHE, "index.json")
 OUT = os.path.join(HERE, "site", "data.json")
 FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
-MAX_DAYS = 260            # 최대 약 1년치 유지 (후보 찾기에 251일이 필요)
+MAX_DAYS = 260            # 최대 약 1년치 유지 (두 후보찾기에 251일이 필요)
 SPLIT = 0.35                # 가격제한폭(30%)을 넘는 차이는 액면분할 등으로 본다
 KRX_READY = dt.time(16, 0)     # KRX 통계에 종가(15:30)가 반영되었다고 보는 시각
 SOURCE_READY = dt.time(16, 20)  # 출처가 이 시각 이후에 갱신되었으면 종가가 담긴 것으로 본다
@@ -395,13 +396,17 @@ def build():
     with open(OUT + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(OUT + ".tmp", OUT)
-    chosen = None  # 후보가 어느 날 종가로 계산됐는지. 감시 작업(ensure_close.py)이 확인한다
+    chosen = found = None  # 두 후보찾기가 어느 날 종가로 계산됐는지. 감시 작업(ensure_close.py)이 확인한다
     try:
         chosen = picks.update(data, daily, index)
     except Exception as e:  # 후보 계산이 실패해도 시세는 갱신한다
         print(f"::warning::추세 후보찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
+    try:
+        found = flow.update(data, daily, index)
+    except Exception as e:
+        print(f"::warning::세력찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen}, f)
+        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen, "flow": found}, f)
     return data
 
 

@@ -58,7 +58,7 @@ jobs:
       - continue-on-error: true
         working-directory: record
         run: |
-          git add record.json
+          for f in record.json flow.json; do if [ -f $f ]; then git add $f; fi; done
           git diff --cached --quiet && exit 0
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "후보 기록 $(date -u +%F)"
           git push -q origin HEAD:records
@@ -103,8 +103,8 @@ jobs:
           git fetch -q --depth 1 origin main
           git checkout -q FETCH_HEAD
           mkdir -p backup
-          cp record/record.json backup/
-          git add backup/record.json
+          for f in record.json flow.json; do if [ -f record/$f ]; then cp record/$f backup/; fi; done
+          git add backup
           git diff --cached --quiet && exit 0
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "후보 기록 보관 $(date -u +%F)"
           git push -q origin HEAD:main

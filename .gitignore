@@ -4,5 +4,6 @@ __pycache__/
 site/data.json
 site/version.json
 site/picks.json
+site/flow.json
 record/
 site/*.tmp
