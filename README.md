@@ -35,6 +35,15 @@ python3 server.py
 
 받는 사람의 대화 번호와 마지막으로 보낸 날은 `records` 브랜치의 `telegram.json`에 남습니다. 대화 번호는 토큰 없이는 알아볼 수 없게 가려 둡니다.
 
+#### 아침 알림
+
+사고팔 종목이 있는 날에는 장이 열리기 한 시간 전(보통 오전 8시)에 `morning.py`가 한 번 더 알립니다. GitHub의 예약 실행은 몇 시간씩 늦기도 해서, 저녁 알림을 보내자마자 `.github/workflows/morning.yml`을 시작해 아침까지 이어 갑니다. 이렇게 이어 가려면 한 번만 설정하면 됩니다.
+
+1. 저장소의 Settings → Environments → `wait`를 엽니다. 없으면 New environment로 `wait`를 만듭니다.
+2. Wait timer에 체크하고 `300`을 적은 뒤 Save protection rules를 누릅니다. 이 시간 동안은 서버를 쓰지 않고 기다립니다.
+
+설정하지 않으면 새벽의 예약 실행에만 기대므로 늦거나 빠질 수 있습니다. 휴장일은 `morning.py`의 `CLOSED`에 2030년까지 적어 두었습니다. 임시공휴일이 생기면 여기에 더합니다.
+
 ## 구성
 
 - `update_data.py` 시세 수집·정리 → `site/data.json`
@@ -46,6 +55,7 @@ python3 server.py
   - `start.json` 기록의 출발점과 편입 명단(2026-12-30)
 - `research/backtest.py` 위험 신호의 과거 성적 → `research/history.json`
 - `notify.py` 살 종목과 팔 종목, 1~5위를 텔레그램으로 보내기
+- `morning.py` 사고팔 종목이 있는 날 아침에 한 번 더 알리기, 휴장일 목록
 - `server.py` 사이트 실행 + 자동 갱신
 - `site/index.html` 화면 전체
 

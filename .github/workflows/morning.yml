@@ -1,0 +1,86 @@
+name: 아침 알림
+
+# 사고팔 종목이 있는 날, 장이 열리기 한 시간 전에 텔레그램으로 한 번 더 알린다 (자세한 설명은 morning.py)
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: "미리 보기: 다음 거래일 아침에 갈 글을 지금 보내기"
+        type: boolean
+        default: false
+  schedule:
+    # 저녁부터 이어 온 실행이 끊겼을 때를 위한 대비. 보낼 것이 없거나 이미 보냈으면 바로 끝난다 (cron은 UTC)
+    - cron: "11,31,51 17-23 * * 0-4"  # 평일 한국시간 02:11 ~ 08:51
+
+permissions:
+  contents: write  # records 브랜치에 보낸 날을 남긴다
+  actions: write  # 이 작업을 다시 시작한다
+
+concurrency:
+  group: morning${{ inputs.test && '-test' || '' }}
+  cancel-in-progress: false
+
+env:
+  SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+  TEST: ${{ inputs.test && '1' || '0' }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      next: ${{ steps.plan.outputs.next }}
+      now: ${{ steps.plan.outputs.now }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: records
+          path: record
+      - id: plan
+        run: python3 morning.py plan
+
+  # 많이 남았을 때: 환경 wait에 걸어 둔 대기 시간(300분)이 지나면 시작된다. 그동안은 서버를 쓰지 않는다
+  later:
+    needs: plan
+    if: needs.plan.outputs.next == 'later'
+    environment: wait
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if [ $(($(date +%s) - PLANNED)) -lt 1800 ]; then
+            echo "::warning::환경 wait에 대기 시간이 걸려 있지 않아 여기서 멈춥니다. 새벽의 예약 실행이 이어받습니다 (설정 방법은 README)"
+            exit 0
+          fi
+          gh workflow run morning.yml -R "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLANNED: ${{ needs.plan.outputs.now }}
+
+  send:
+    needs: plan
+    if: needs.plan.outputs.next == 'send'
+    runs-on: ubuntu-latest
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: records
+          path: record
+      - run: python3 morning.py send
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+      - working-directory: record
+        run: |
+          [ -f morning.json ] || exit 0
+          git add morning.json
+          git diff --cached --quiet && exit 0
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "아침 알림 기록 $(date -u +%F)"
+          for i in 1 2 3; do
+            git push -q origin HEAD:records && exit 0
+            sleep 5
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" pull -q --rebase origin records || true
+          done
+          exit 1

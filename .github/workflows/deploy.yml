@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write  # records 브랜치에 후보 기록을 남긴다
+  actions: write  # 아침 알림을 시작한다
   pages: write
   id-token: write
 
@@ -75,18 +76,26 @@ jobs:
         if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
       # 순위가 새로 계산된 날에 한 번 텔레그램으로 보내고, 보낸 날을 커밋으로 남긴다. 실패하면 다음 실행 때 다시 보낸다
-      - continue-on-error: true
+      - id: tell
+        continue-on-error: true
         run: |
           python3 notify.py
           cd record
           git add --all telegram.json 2>/dev/null || exit 0
           git diff --cached --quiet && exit 0
+          echo "sent=1" >> "$GITHUB_OUTPUT"
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "알림 기록 $(date -u +%F)"
           git push -q origin HEAD:records
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           RESEND: ${{ inputs.resend && '1' || '0' }}
           SITE: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
+      # 저녁 알림을 보냈으면 아침 알림을 시작해 둔다. 다음 날 아침에 사고팔 종목이 없으면 바로 끝난다
+      - if: steps.tell.outputs.sent == '1'
+        continue-on-error: true
+        run: gh workflow run morning.yml -R "$GITHUB_REPOSITORY" --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
       # 후보 기록을 main에도 보관한다. records 브랜치가 지워져도 되살릴 수 있고,
       # 60일 동안 main에 변경이 없으면 GitHub이 예약 실행을 끄는데 그것도 막아 준다
       - continue-on-error: true
