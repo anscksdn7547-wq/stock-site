@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
-"""세력찾기 공식 만들기와 검증 (코스피·코스닥의 모든 보통주). 결과: flow_model.json, flow.json (--seed: flow_seed.json.gz)
+"""세력찾기 만들기와 검증 (코스피·코스닥의 모든 보통주). 결과: flow_model.json, flow.json (--seed: flow_seed.json.gz)
+
+거래량과 거래대금이 며칠째 느는데 주가는 아직 급등하지 않은 종목(매집 신호) 가운데 어떤 것이 급등하는지 과거에서 배운다.
+급등은 다음 거래일 시가에서 20거래일 안에 한 번이라도 30% 넘게 오른 것이다. 얼마 뒤의 수익률이나 파는 방법은 다루지 않는다.
 
 준비: pip install numpy pandas pyarrow numba lightgbm
-실행: python3 research/flow_study.py <자료 폴더> <작업 폴더> [--seed]   (코어 4개로 약 15분, 작업 폴더에 6GB. 끝낸 단계는 건너뛴다)
+실행: python3 research/flow_study.py <자료 폴더> <작업 폴더> [--seed]   (코어 4개로 약 20분, 작업 폴더에 12GB. 끝낸 단계는 건너뛴다)
 자료 폴더: daily.py와 같다. 2000년부터 LAST년까지의 mYYYY.parquet, ks11-YYYY.csv, kq11-YYYY.csv (상장폐지 종목 포함)
 
-공식
-1. 신호: 거래가 있던 날만 이어 붙여 거래량·거래대금·시가·고가·저가·종가로 104가지를 잰다 (NAMES, 주제는 THEMES).
-   사이트는 같은 계산을 flow.measure로 한다. 두 계산이 같은지는 same()이 확인한다.
+방법
+1. 신호 161가지(THEMES): 거래가 있던 날만 이어 붙여 거래량·거래대금·시가·고가·저가·종가로 150가지를 재고(OLDER, MORE), 함께 움직이는 열 종목의 요즘 움직임
+   9가지(KIN)와 주가, 시장을 더한다. 사이트는 같은 계산을 flow.measure와 flow.pack으로 한다. 두 계산이 같은지는 same()이 확인한다.
 2. 순위: 그날 살핀 종목(시가총액 300억 원, 20일 평균 거래대금 3억 원 이상) 안에서의 순위 0~250으로 바꾼다.
-3. 배운 점수: 이런 순위였던 종목을 다음 거래일 시가에 샀다면 10·20·40거래일 뒤에 얼마나 더 올랐는지를 결정 나무 묶음(LightGBM)이 배운다.
-   그날 전체 평균과 견준 것(mix)과 크기·변동이 비슷한 종목과 견준 것(mixm) 둘을 표준화해 더한다. 묶음마다 씨앗 두 개를 평균한다.
-4. 규칙: 시가총액 1,000억 원, 20일 평균 거래대금 10억 원 이상인 종목의 1~5위를 다음 거래일 시가에 사고, 100위 밖으로 밀리면 다음 거래일 시가에 판다.
+3. 점수: 주가가 아직 잔잔한 종목(near)만으로, 급등했는지를 결정 나무 묶음(LightGBM)이 배운다. 급등은 네 가지(20일 30%, 10일 20%, 10일 30%, 20일 50%)의 평균으로
+   보고, 그날 평균을 기준점으로 주어 '같은 날 다른 종목보다' 급등하는 모습을 배우게 한다. 씨앗 세 개를 평균해 그날 살핀 종목 안에서 표준화한다.
+4. 매집 신호(signal): 시가총액 500억 원, 거래대금 5억 원 이상이고 거래가 며칠째 늘었으며 주가는 아직 급등하지 않은 종목. flow.rising, flow.quiet와 같다.
+5. 가능성: 매집 신호 종목의 점수와, 시장이 요즘 얼마나 들썩이는지(mood)로 급등 비율을 맞춘 로지스틱 회귀. 15%를 넘으면 모두 목록에 올린다.
+   시장이 들썩여 아무 종목의 가능성도 높은 때에는 그 1.2배를 기준선으로 쓴다.
 
 검증
-- 방법은 모두 2007~2020년으로 골랐다. 2021년부터의 결과는 1~4를 다 정한 뒤에 한 번만 열어 보았다.
-- 두 해마다 그 전 자료로만 새로 배운다. 결과를 아는 데 40거래일이 걸리므로 맞힐 해의 62거래일 전 자료까지만 쓴다.
-- 거래가 정지된 종목은 다시 거래될 때까지 돈이 묶인 채로 두고, 상한가로 시작하면 사지 못하고 하한가로 잠기면 팔지 못한 것으로 본다.
-- 다섯 종목뿐이라 우연의 몫이 크다. 대상 종목을 무작위로 4분의 3만 남기고 24번 되풀이한 성적(part)도 함께 본다.
-- 횡보하는 종목만 고르는 방법(quiet)도 2007~2020년으로 규칙과 합격 기준 두 가지를 먼저 정하고 시험했다. 한 해 평균이 코스피보다 5%p 넘게
-  높을 것은 통과했지만, 다음 날 종가에 사고팔아도 코스피보다 높을 것은 통과하지 못해 사는 목록으로 쓰지 않는다.
+- 1~5와 합격 기준은 모두 2020년까지의 결과로만 정했다. 2021년부터의 결과는 다 정한 뒤에 한 번만 열어 보았다.
+  합격 기준: 목록의 급등 비율이 아무 종목의 1.6배를 넘고 해마다 그해 평균보다 높을 것, 짐작한 가능성과 실제의 차이가 5%p 안일 것, 변동과 크기가 비슷한 종목보다 높을 것.
+- 기준선을 아무 종목의 1.2배로 올리는 것만은 2021년부터의 결과를 본 뒤에 더했다. 시장이 들썩이는 때 아무 종목과 다름없는 것까지 올라왔기 때문이다.
+  넣지 않은 결과(plain)도 함께 적는다.
+- 점수는 두 해마다, 가능성은 해마다 그 전 자료로만 새로 배운다. 결과를 아는 데 20거래일이 걸리므로 맞힐 해의 22거래일 전 자료까지만 쓴다.
 
 새로 배우기: 두 해마다 1월에 자료를 더 받고 LAST를 지난해로 바꿔 실행한 뒤, 바뀐 flow_model.json과 flow.json을 올린다. 다음은 2029년 1월이다.
 """
@@ -36,29 +40,37 @@ import numpy as np
 import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import flow  # noqa: E402  사이트의 계산
+
 LAST = 2026
-OLD, NEW = (2007, 2020), (2021, LAST)  # 방법을 고른 기간, 다 정한 뒤에 열어 본 기간
-CAP, AMOUNT, SLOTS, OUT, COST = 1e11, 1e9, 5, 100, .006
-AIM = {10: (1.4, -.35, .7), 20: (1., -.5, 1.), 40: (.5, -.6, 1.5)}  # 내다보는 거래일: 비중, 가장 작은 값과 큰 값 (몇 종목의 큰 값에 끌려가지 않게 자른다)
+OLD, NEW = (2010, 2020), (2021, LAST)  # 방법을 정한 기간, 다 정한 뒤에 열어 본 기간
+WALK, START = 2007, "2026-12-30"  # 이해부터 두 해마다 새로 배운다. 사이트가 목록을 내보내기 시작한 날(flow.START)
+# 목록에 올릴 시가총액과 거래대금, 가능성의 기준선(%)과 아무 종목의 몇 배여야 하는지, 적어도 몇 종목, 며칠 안에 얼마나 오르면 급등인지
+RULE = {"cap": 5e10, "amount": 5e8, "line": 15, "edge": 1.2, "least": 10, "span": 20, "goal": .3}
 RAW = ("Close", "Changes", "Open", "High", "Low", "Volume", "Amount", "Marcap")
-NAMES = ("r1 r3 r5 r10 r20 r40 r60 r120 r250 box10 box20 box40 box60 cbox20 cbox60 pos20 pos60 pos250 hi60 hi250 lo250 vol20 vol60 vol120 volc atrc "
+OLDER = ("r1 r3 r5 r10 r20 r40 r60 r120 r250 box10 box20 box40 box60 cbox20 cbox60 pos20 pos60 pos250 hi60 hi250 lo250 vol20 vol60 vol120 volc atrc "
          "ma20 ma60 ma120 magap max20 max60 nlim250 nbig250 v1_20 v3_20 v5_20 v5_60 v10_60 v20_60 v20_120 v60_250 vm5_60 vm10_60 vm20_120 nv5 nv10 nv20 "
          "vsl10 vsl20 dry3 vcv20 lamt20 turn20 turn250 clv1 clv5 clv10 clv20 cmf5 cmf10 cmf20 cmf60 obv5 obv10 obv20 obv60 obv120 obvp60 obvd60 obvp120 "
          "obvd120 ud20 ud60 adp60 add60 vw1 vw5 vw20 vw60 vw120 avl60 avl120 avv60 avv120 avh120 avh250 dsv60 abs20 abs60 eff20 illc mjb20 mjb60 gjb20 "
          "lt5 lt20 ut5 ut20 up10 up20 on20 in20 lcap").split()
-THEMES = {
-    "거래량이 마르고 느는 흐름": "v1_20 v3_20 v5_20 v5_60 v10_60 v20_60 v20_120 v60_250 vm5_60 vm10_60 vm20_120 nv5 nv10 nv20 vsl10 vsl20 dry3 vcv20",
-    "사고파는 힘 (OBV, CLV)": "clv1 clv5 clv10 clv20 cmf5 cmf10 cmf20 cmf60 obv5 obv10 obv20 obv60 obv120 obvp60 obvd60 obvp120 obvd120 ud20 ud60 adp60 "
-                        "add60 lt5 lt20 ut5 ut20 up10 up20 on20 in20",
-    "평균 매수 단가 (VWAP, AVWAP)": "vw1 vw5 vw20 vw60 vw120 avl60 avl120 avv60 avv120 avh120 avh250 dsv60",
-    "매집과 급등의 흔적": "abs20 abs60 mjb20 mjb60 gjb20 nlim250 nbig250 max60",
-    "1년 안에서의 위치": "r120 r250 pos250 hi60 hi250 lo250 ma120",
-    "최근 석 달 주가": "r1 r3 r5 r10 r20 r40 r60 pos20 pos60 ma20 ma60 max20",
-    "주가가 흔들리는 폭": "box10 box20 box40 box60 cbox20 cbox60 vol20 vol60 vol120 volc atrc magap eff20",
-    "회사 크기와 손바뀜": "lamt20 turn20 turn250 lcap illc"}
-AFTER = "buy r10 r20 r40 mfe10 mfe40 mae40 o1 c1".split()  # 그 뒤의 결과: 살 수 있었는지, 10·20·40일 뒤, 그동안의 최고와 최저, 다음 날 시가와 종가
-CRASH = {"004690": "삼천리", "017390": "서울가스", "016710": "대성홀딩스", "003100": "선광", "004360": "세방", "032190": "다우데이타", "003380": "하림지주", "030210": "다올투자증권"}
-CASE = "https://www.mt.co.kr/society/2026/05/09/2026050810363097542"  # 2023년 4월 주가조작 사건 기사
+MORE = ("a1_20 a3_20 a5_20 a5_60 a10_60 v1_5 vsl5 asl5 inc5 min3_20 min5_20 run13 run20 box5 max5 max10 hi20 hi120 ud5 ud10 vw10 avv20 dsv20 turn5 turn1 upd "
+        "base15 dsbig dssur nsur tr1 trx gap1 body1 bbw bbr atr20 soak10 v5_5 a5_5 stair clv3 cmf3 obv3 newv60 pv10").split()
+KIN = "pr1 pr5 pr20 pbig5 pcor ppair pv5 pmx5 pown5".split()
+NAMES = [*MORE, *KIN, *OLDER, "lpx", "kq"]
+THEMES = {k: v.split() for k, v in {
+    "거래가 느는 모양": "v1_20 v3_20 v5_20 v5_60 v10_60 v20_60 v20_120 v60_250 vm5_60 vm10_60 vm20_120 nv5 nv10 nv20 vsl10 vsl20 dry3 vcv20 a1_20 a3_20 a5_20 a5_60 "
+                 "a10_60 a5_5 v1_5 v5_5 vsl5 asl5 inc5 min3_20 min5_20 run13 run20 stair newv60 pv10",
+    "사고파는 힘 (OBV, CLV)": "clv1 clv3 clv5 clv10 clv20 cmf3 cmf5 cmf10 cmf20 cmf60 obv3 obv5 obv10 obv20 obv60 obv120 obvp60 obvd60 obvp120 obvd120 ud5 ud10 ud20 ud60 "
+                        "adp60 add60 lt5 lt20 ut5 ut20 up10 up20 on20 in20 upd gap1 body1",
+    "평균 매수 단가 (VWAP, AVWAP)": "vw1 vw5 vw10 vw20 vw60 vw120 avl60 avl120 avv20 avv60 avv120 avh120 avh250 dsv20 dsv60",
+    "지난 급등과 매집의 흔적": "abs20 abs60 soak10 mjb20 mjb60 gjb20 nlim250 nbig250 max60 dsbig dssur nsur",
+    "지금 주가의 자리": "r1 r3 r5 r10 r20 r40 r60 r120 r250 pos20 pos60 pos250 hi20 hi60 hi120 hi250 lo250 ma20 ma60 ma120 max5 max10 max20 base15 magap",
+    "평소 흔들리는 폭": "box5 box10 box20 box40 box60 cbox20 cbox60 vol20 vol60 vol120 volc atrc atr20 tr1 trx bbw bbr eff20",
+    "회사 크기와 손바뀜": "lcap lpx kq lamt20 turn1 turn5 turn20 turn250 illc",
+    "함께 움직이는 종목": " ".join(KIN)}.items()}
+AFTER = "buy up10 up20 up40 dn20 end20 hit".split()  # 그 뒤의 결과: 살 수 있었는지, 10·20·40거래일 안의 최고, 20거래일 안의 최저와 마지막 종가, 30%를 처음 넘은 것이 며칠째인지
+AIM = ("up20", .3), ("up10", .2), ("up10", .3), ("up20", .5)  # 점수가 배우는 네 가지 급등
 np.seterr(all="ignore")
 W = ""  # 작업 폴더
 kept = {}
@@ -109,11 +121,11 @@ def grid(folder, pool):
     for k in RAW:
         put(k, g[k])
     put("bad", table(d.bad.values, 0, np.int8))
-    put("idx", np.array([[x.loc[k, c] for k in days] for x in ix for c in ("Open", "Close")], float))  # 코스피 시가·종가, 코스닥 시가·종가
+    put("kq", table((d.MarketId == "KSQ").values, 0, np.int8))
     name = d.sort_values("Date").drop_duplicates("Code", keep="last").set_index("Code").Name
     with open(f"{W}/ids.json", "w", encoding="utf-8") as f:
         json.dump({"days": days, "codes": codes, "names": [str(name[c]) for c in codes]}, f, ensure_ascii=False)
-    # 시험에서 사고팔 가격: 기준가로 이어 붙인 시가·고가·저가·종가. 거래가 없던 날은 빈칸
+    # 목록에 오른 뒤의 결과를 잴 가격: 기준가로 이어 붙인 시가·고가·종가. 거래가 없던 날은 빈칸
     C, ch = (g[k].astype(float) for k in ("Close", "Changes"))
     has = C > 0
     r = np.where(has & (C - ch > 0), C / (C - ch), 1.)
@@ -121,10 +133,10 @@ def grid(folder, pool):
     r[np.argmax(has, 0), np.arange(len(codes))] = 1.
     k = np.where(has, np.cumprod(r, 0) / np.where(has, C, 1), np.nan)
     k /= np.array([k[np.nonzero(has[:, j])[0][-1], j] for j in range(len(codes))])
-    o, h, l = (g[x].astype(float) for x in ("Open", "High", "Low"))
+    o, h = (g[x].astype(float) for x in ("Open", "High"))
     o = np.where(o > 0, o, C)
-    h, l = np.fmax(np.where(h > 0, h, C), np.fmax(o, C)), np.fmin(np.where(l > 0, l, C), np.fmin(o, C))
-    for n, z in (("aO", o), ("aH", h), ("aL", l), ("aC", C)):
+    h = np.fmax(np.where(h > 0, h, C), np.fmax(o, C))
+    for n, z in (("aO", o), ("aH", h), ("aC", C)):
         put(n, np.where((g["Volume"] > 0) & (g["Amount"] > 0), z * k, np.nan).astype(np.float32))
 
 
@@ -178,7 +190,7 @@ def last(S, k, i, n, skip=0):
 
 @nb.njit(cache=True)
 def history(D, O, H, L, C, V, A, M, bad, wide, ndays, nx, ny):
-    """한 종목의 거래가 있던 날마다 [신호 NAMES], [결과 AFTER], 살펴볼 만한 날인지. wide: 가격제한폭이 30%가 된 날"""
+    """한 종목의 거래가 있던 날마다 [신호 OLDER], [결과 AFTER], 살펴볼 만한 날인지. wide: 가격제한폭이 30%가 된 날"""
     n = len(C)
     X, Y, keep = np.full((n, nx), np.nan, np.float32), np.full((n, ny), np.nan, np.float32), np.zeros(n, np.bool_)
     S, r, surge, lv = np.zeros((24, n + 1)), np.zeros(n), np.zeros(n), np.log(np.maximum(V, 1.))
@@ -278,23 +290,18 @@ def history(D, O, H, L, C, V, A, M, bad, wide, ndays, nx, ny):
             continue
         e, cap = O[i + 1], .145 if D[i + 1] < wide else .29
         y[0] = 0. if (H[i + 1] <= L[i + 1] and e / c - 1 >= cap - .01) or e / c - 1 >= cap else 1.
-        j = i
+        up, dn, hit, j = -1., 1., 0, i + 1
         for k, z in enumerate((10, 20, 40)):
-            if D[i] + z < ndays:
-                while j < n - 1 and D[j] < D[i] + z:
-                    j += 1
-                y[1 + k] = C[j] / e - 1  # 그날 거래가 없으면 다시 거래된 첫날, 상장폐지면 마지막 종가
-        up, dn, j = -1., 1., i + 1
-        for z in (10, 40):
             if D[i] + z >= ndays:
                 break
             while j < n and D[j] <= D[i] + z:
-                up, dn, j = max(up, H[j] / e - 1), min(dn, L[j] / e - 1), j + 1
-            if z == 10:
-                y[4] = up
-            else:
-                y[5], y[6] = up, dn
-        y[7], y[8] = O[i + 1] / c - 1, C[i + 1] / c - 1
+                up, dn = max(up, H[j] / e - 1), min(dn, L[j] / e - 1)
+                if not hit and up >= .3:
+                    hit = D[j] - D[i]
+                j += 1
+            y[1 + k] = up
+            if z == 20:
+                y[4], y[5], y[6] = dn, C[j - 1] / e - 1, hit
     return X, Y, keep
 
 
@@ -316,23 +323,166 @@ def tape(j, g):
     return None if t.sum() < 150 else {"D": d[t], "bad": bad[t]} | {n: z[t].astype(float) for n, z in zip("OHLCVAM", (o * k, h * k, l * k, c * k, v / k, a, m))}
 
 
+@nb.njit(cache=True)
+def growth(O, H, L, C, V, A, M, keep, nx):
+    """며칠짜리 매집과 지난 급등을 더 자세히 재는 신호 MORE. history()가 남긴 날만 채운다"""
+    n = len(C)
+    X, S = np.full((n, nx), np.nan, np.float32), np.zeros((12, n + 1))  # 거래량, 거래대금, 오른 날과 내린 날 거래량, 회전율, 하루 폭, CLV, CLV x 거래량, OBV, 종가, 그 제곱, 조용히 거래가 는 날
+    lv, la, r, tr, wide, far, run = np.log(np.maximum(V, 1.)), np.log(np.maximum(A, 1.)), np.zeros(n), np.zeros(n), np.full(n, np.nan), np.zeros(n), np.zeros(n)
+    for i in range(n):
+        p = C[i - 1] if i else C[i]
+        r[i] = C[i] / p - 1 if i else 0.
+        s = 1. if C[i] > p * (1 + 1e-6) else (-1. if C[i] < p * (1 - 1e-6) else 0.)
+        w = H[i] - L[i]
+        cl = ((C[i] - L[i]) - (H[i] - C[i])) / w if w > 0 else 0.
+        tr[i] = (max(H[i], p) - min(L[i], p)) / p
+        v20 = (S[0, i] - S[0, i - 20]) / 20 if i >= 20 else 1e30
+        for k, v in enumerate((V[i], A[i], V[i] if s > 0 else 0., V[i] if s < 0 else 0., A[i] / M[i] if M[i] > 0 else 0., tr[i], cl, cl * V[i], s * V[i], C[i], C[i] * C[i],
+                               1. if V[i] >= 1.5 * v20 and abs(r[i]) < .03 else 0.)):
+            S[k, i + 1] = S[k, i] + v
+        if i:  # 며칠째 이어서 오르거나(+) 내리는지(-)
+            run[i] = (run[i - 1] + 1 if run[i - 1] > 0 else 1) if s > 0 else (run[i - 1] - 1 if run[i - 1] < 0 else -1) if s < 0 else 0
+        if i >= 19:  # 볼린저 밴드의 폭
+            m = (S[9, i + 1] - S[9, i - 19]) / 20
+            wide[i] = 4 * np.sqrt(max(0., (S[10, i + 1] - S[10, i - 19]) / 20 - m * m)) / m
+        if i >= 20:
+            far[i] = C[i] / C[i - 20] - 1
+    for i in range(125, n):
+        if not keep[i]:
+            continue
+        x, c = X[i], C[i]
+        vol = lambda k, b=0: (S[0, i + 1 - b] - S[0, i + 1 - b - k]) / k
+        amt = lambda k, b=0: (S[1, i + 1 - b] - S[1, i + 1 - b - k]) / k
+        # 거래대금과 거래량이 그 앞 평균의 몇 배인지, 닷새 동안의 기울기
+        x[0], x[1], x[2], x[3], x[4] = np.log(A[i] / amt(20, 1)), np.log(amt(3) / amt(20, 3)), np.log(amt(5) / amt(20, 5)), np.log(amt(5) / amt(60, 5)), np.log(amt(10) / amt(60, 10))
+        x[5], x[6], x[7], x[8] = np.log(V[i] / vol(5, 1)), slope(lv, i, 5), slope(la, i, 5), 0
+        for j in range(i - 4, i + 1):
+            x[8] += V[j] > V[j - 1]
+        x[9], x[10] = np.log(max(low(V, i, 3)[0], 1.) / vol(20, 3)), np.log(max(low(V, i, 5)[0], 1.) / vol(20, 5))
+        for q, many in ((11, 1.3), (12, 2.)):  # 거래량이 평소(60일 평균, 최근 20일은 빼고)의 1.3배, 2배를 넘은 날이 오늘까지 며칠째인지. 하루쯤 쉰 것은 봐준다
+            k = miss = 0
+            for j in range(i, max(i - 60, 0), -1):
+                if V[j] > many * vol(60, 20):
+                    k, miss = k + 1, 0
+                else:
+                    miss += 1
+                    if miss > 1:
+                        break
+            x[q] = k
+        x[13], x[14], x[15] = top(H, i, 5)[0] / low(L, i, 5)[0] - 1, top(r, i, 5)[0], top(r, i, 10)[0]
+        x[16], x[17] = c / top(C, i - 1, 20)[0] - 1, c / top(C, i - 1, min(120, i))[0] - 1
+        m20 = vol(20)
+        for q, k in ((18, 5), (19, 10)):
+            x[q] = np.log((S[2, i + 1] - S[2, i + 1 - k] + m20) / (S[3, i + 1] - S[3, i + 1 - k] + m20))
+        most = top(V, i, 20)[1]
+        x[20], x[21], x[22] = c * vol(10) / amt(10) - 1, c * (S[0, i + 1] - S[0, most]) / (S[1, i + 1] - S[1, most]) - 1, i - most
+        x[23], x[24], x[25] = np.log(max((S[4, i + 1] - S[4, i - 4]) / 5, 1e-7)), np.log(max(S[4, i + 1] - S[4, i], 1e-7)), run[i]
+        k = 0  # 지금 값의 위아래 15% 안에 며칠째 머무는지
+        for j in range(i - 1, max(i - 250, -1), -1):
+            if abs(C[j] / c - 1) > .15:
+                break
+            k += 1
+        x[26], x[27], x[28], x[29] = k, 250, 250, 0
+        for j in range(i, max(i - 250, -1), -1):  # 하루 10% 넘게 오른 지, 한 달 사이 30% 넘게 오른 지 며칠이 지났는지
+            if r[j] >= .10:
+                x[27] = i - j
+                break
+        for j in range(i, max(i - 250, 19), -1):
+            if far[j] >= .30:
+                x[29] += 1
+                if x[28] == 250:
+                    x[28] = i - j
+        x[30], x[31] = tr[i], np.log(max(tr[i], 1e-4) / max((S[5, i] - S[5, i - 20]) / 20, 1e-4))
+        x[32], x[33], x[34] = O[i] / C[i - 1] - 1, c / O[i] - 1, wide[i]
+        m = 1e30
+        for j in range(max(i - 119, 19), i + 1):
+            m = min(m, wide[j])
+        x[35], x[36], x[37] = np.log(max(wide[i], 1e-4) / max(m, 1e-4)), (S[5, i + 1] - S[5, i - 19]) / 20, S[11, i + 1] - S[11, i - 9]
+        x[38], x[39] = np.log(vol(5) / vol(5, 5)), np.log(amt(5) / amt(5, 5))
+        x[40] = (amt(5) > amt(5, 5)) * 1. + (amt(5, 5) > amt(5, 10)) + (amt(5, 10) > amt(5, 15))  # 5일마다 평균 거래대금이 늘어 온 횟수
+        x[41], x[42], x[43] = (S[6, i + 1] - S[6, i - 2]) / 3, (S[7, i + 1] - S[7, i - 2]) / (3 * vol(3)), (S[8, i + 1] - S[8, i - 2]) / (3 * vol(3))
+        x[44] = np.log(max(top(V, i, 5)[0], 1.) / max(top(V, i - 5, 56)[0], 1.))  # 최근 닷새의 가장 큰 거래량이 그 앞 두 달의 가장 큰 거래량의 몇 배인지
+        x[45] = np.log(vol(10) / vol(60, 10)) - np.log(max(top(H, i, 10)[0] / low(L, i, 10)[0] - 1, .01))  # 주가는 제자리인데 거래량만 는 정도
+    return X
+
+
 def part(a):
+    """종목 묶음 하나. 신호는 파일로 남기고(신호마다 이어진 자리에), 결과와 자리만 돌려준다"""
     (lo, hi), days = a, json.load(open(f"{W}/ids.json"))["days"]
     g, out, wide = {k: get(k, True) for k in (*RAW, "bad")}, [], int(np.searchsorted(days, "2015-06-15"))
     for j in range(lo, hi):
         s = tape(j, g)
         if s:
-            X, Y, keep = history(*(s[k] for k in "DOHLCVAM"), s["bad"], wide, len(days), len(NAMES), len(AFTER))
+            X, Y, keep = history(*(s[k] for k in "DOHLCVAM"), s["bad"], wide, len(days), len(OLDER), len(AFTER))
+            X = np.hstack([X, growth(*(s[k] for k in "OHLCVAM"), keep, len(MORE))])
             out.append((X[keep], Y[keep], s["D"][keep].astype(np.int32), np.full(keep.sum(), j, np.int32)))
-    return [np.concatenate(z) for z in zip(*out)]
+    X, *rest = (np.concatenate(z) for z in zip(*out))
+    np.save(f"{W}/x_{lo}.npy", X.T.copy())
+    return f"{W}/x_{lo}.npy", *rest
 
 
 def signals(pool):
     e = np.linspace(0, get("Close", True).shape[1], 41).astype(int)
-    X, Y, d, c = (np.concatenate(z) for z in zip(*pool.map(part, list(zip(e[:-1], e[1:])), 1)))
+    files, Y, d, c = zip(*pool.map(part, list(zip(e[:-1], e[1:])), 1))
+    Y, d, c = (np.concatenate(z) for z in (Y, d, c))
     o = np.lexsort((c, d))
-    for k, v in (("d", d), ("c", c), *((f"f_{k}", X[:, i]) for i, k in enumerate(NAMES)), *((f"y_{k}", Y[:, i]) for i, k in enumerate(AFTER))):
-        put(k, v[o])
+    put("d", d[o])
+    put("c", c[o])
+    X = [np.load(x, mmap_mode="r") for x in files]
+    for i, k in enumerate((*OLDER, *MORE)):
+        put(f"f_{k}", np.concatenate([x[i] for x in X])[o])
+    put("f_lpx", np.log(get("Close", True)[d[o], c[o]]))
+    put("f_kq", get("kq", True)[d[o], c[o]].astype(np.float32))
+    for i, k in enumerate(AFTER):
+        put(f"y_{k}", Y[o, i])
+    for x in files:
+        os.remove(x)
+
+
+def near(a):
+    """함께 움직이는 종목: 지난 120거래일의 하루하루 등락(시장 평균을 뺀 것)이 가장 비슷한 열 종목이 요즘 얼마나 올랐는지 (KIN).
+    여기서는 짝을 5거래일마다, 사이트(flow.pack)는 날마다 다시 찾는다"""
+    a, b = a
+    d, c, lo, rows_, out = get("d", True), get("c", True), max(0, a - 130), [], []
+    C, ch, V, bad = (np.array(get(k, True)[lo:b]) for k in ("Close", "Changes", "Volume", "bad"))
+    C, V = C.astype(float), np.nan_to_num(V.astype(np.float32))
+    R = np.where((C > 0) & (C - ch > 0), C / (C - ch) - 1, np.nan)
+    R, best = np.where(np.abs(R) <= .31, R, np.nan).astype(np.float32), None
+    for t in range(a, b):
+        ix, k = np.arange(*np.searchsorted(d, (t, t + 1))), t - lo
+        if not len(ix):
+            continue
+        if best is None or t % 5 == 0:
+            w = R[k - 119:k + 1]
+            ok = np.nonzero((np.isfinite(w).sum(0) >= 100) & ((V[k - 119:k + 1] > 0).sum(0) >= 100) & (bad[k] == 0))[0]
+            x = np.nan_to_num(w[:, ok])
+            x = np.clip(x - x.mean(1, keepdims=True), -.15, .15)
+            x -= x.mean(0)
+            x /= np.sqrt((x * x).sum(0)) + 1e-9
+            cor = x.T @ x
+            np.fill_diagonal(cor, -1)
+            best = np.argpartition(-cor, 10, 1)[:, :10]
+            how, pos = np.take_along_axis(cor, best, 1), np.full(R.shape[1], -1)
+            pos[ok] = np.arange(len(ok))
+        r = np.nan_to_num(R[k - 19:k + 1][:, ok])
+        raw, r, v = r[-5:], r - r.mean(1, keepdims=True), V[:, ok]
+        r1, r5, r20, big, mx = r[-1], r[-5:].sum(0), r.sum(0), (raw >= .10).sum(0), raw.max(0)
+        v5 = np.log((v[k - 4:k + 1].mean(0) + 1) / (v[k - 64:k - 4].mean(0) + 1))
+        p = pos[c[ix]]
+        q, z = p[p >= 0], np.full((len(ix), len(KIN)), np.nan, np.float32)
+        m = best[q]
+        z[p >= 0] = np.stack([r1[m].mean(1), r5[m].mean(1), r20[m].mean(1), big[m].mean(1), how[q].mean(1), how[q].max(1), v5[m].mean(1), mx[m].max(1), r5[m].mean(1) - r5[q]], 1)
+        rows_.append(ix)
+        out.append(z)
+    return (np.concatenate(rows_), np.concatenate(out)) if out else (np.zeros(0, int), np.zeros((0, len(KIN)), np.float32))
+
+
+def kin(pool):
+    days, Z = list(range(125, get("Close", True).shape[0], 25)), np.full((len(get("d")), len(KIN)), np.nan, np.float32)
+    for ix, z in pool.imap_unordered(near, list(zip(days, days[1:] + [get("Close", True).shape[0]])), 1):
+        Z[ix] = z
+    for i, k in enumerate(KIN):
+        put(f"f_{k}", Z[:, i])
 
 
 class Rows:
@@ -341,12 +491,11 @@ class Rows:
     def __init__(self):
         ids = json.load(open(f"{W}/ids.json"))
         self.days, self.codes, self.names = (np.array(ids[k]) for k in ("days", "codes", "names"))
-        self.d, self.c, self.idx = get("d"), get("c"), get("idx")
+        self.d, self.c = get("d"), get("c")
         self.start = np.searchsorted(self.d, np.arange(len(self.days) + 1))
         self.year = np.array([int(x[:4]) for x in self.days])[self.d]
-        self.month = np.array([int(x[:4]) * 12 + int(x[5:7]) for x in self.days])[self.d]
         self.buy = get("y_buy") > 0
-        self.f = lambda k: get(f"f_{k}")
+        self.f, self.y = lambda k: get(f"f_{k}"), lambda k: get(f"y_{k}")
 
     def span(self, a, b):
         return (self.year >= a) & (self.year <= b)
@@ -354,11 +503,41 @@ class Rows:
     def at(self, day):
         return int(np.searchsorted(self.days, day))
 
+    def won(self, k, x):
+        """그 뒤 x만큼 오른(0보다 작으면 내린) 적이 있으면 1, 없으면 0. 아직 모르거나 살 수 없던 날은 빈칸"""
+        v = self.y(k)
+        return np.where(np.isfinite(v) & self.buy, v <= x if x < 0 else v >= x, np.nan).astype(np.float32)
+
+    def mean(self, v, m):
+        """날마다 m인 종목의 평균"""
+        q, n = m & np.isfinite(v), len(self.days)
+        return np.bincount(self.d[q], v[q], n) / np.maximum(np.bincount(self.d[q], minlength=n), 1)
+
 
 def rows():
     if "rows" not in kept:
         kept["rows"] = Rows()
     return kept["rows"]
+
+
+def big(cap, amount):
+    return (rows().f("lcap") > np.log(cap)) & (rows().f("lamt20") > np.log(amount))
+
+
+def grown():
+    """거래가 며칠째 늘었나 (flow.rising): 사흘 넘게 이어진 5일 증가, 아직 식지 않은 20일 증가"""
+    f = rows().f
+    return (f("a5_60") > np.log(1.5)) & (f("nv5") >= 3), (f("v20_120") > np.log(1.5)) & (f("a5_60") > np.log(1.2))
+
+
+def still():
+    """주가는 아직 급등하지 않았나 (flow.quiet)"""
+    f = rows().f
+    return (f("r5") > -.05) & (f("r5") < .10) & (f("max5") < .12) & (f("r20") > -.15) & (f("r20") < .20)
+
+
+def signal():
+    return big(RULE["cap"], RULE["amount"]) & np.logical_or(*grown()) & still()
 
 
 # ── 3. 견줄 평균과 순위 ─────────────────────────────────────────────
@@ -387,50 +566,43 @@ def place(k):
     put(f"q_{k}", order(np.load(f"{W}/f_{k}.npy"), np.ones(len(get("d")), bool), rows().start, True).astype(np.uint8))
 
 
-def peers():
-    """결과마다 그날 살 수 있던 모든 종목의 평균(a_)과, 변동성 10단계 x 크기 3단계로 나눈 비슷한 종목의 평균(m_)"""
+def alike(v):
+    """같은 날, 변동성 10단계 x 크기 3단계로 나눈 비슷한 종목의 평균"""
     R = rows()
-    rv, rc = (order(R.f(k).astype(float), R.buy, R.start, False).astype(np.float32).astype(np.float16).astype(np.float32) for k in ("vol60", "lcap"))
-    ok, n = R.buy & np.isfinite(rv) & np.isfinite(rc), len(R.days)
-    cell = np.where(ok, np.minimum((rv * 10).astype(int), 9) * 3 + np.minimum((rc * 3).astype(int), 2), 0) + R.d.astype(np.int64) * 30
-    y = lambda k: get(f"y_{k}")
-    won = lambda v, hit: np.where(np.isfinite(v), hit.astype(float), np.nan)
-    out = {f"r{h}": np.clip(y(f"r{h}").astype(float), -1, 3) for h in AIM}
-    out |= {"up": won(y("mfe40"), y("mfe40") >= .3), "dn": won(y("mae40"), y("mae40") <= -.15)}  # 40거래일 안에 30% 넘게 오른 적, 15% 넘게 내린 적
-    for k, v in out.items():
-        q = ok & np.isfinite(v)
-        mean = lambda g, size: np.bincount(g[q], v[q], size) / np.bincount(g[q], minlength=size)
-        put(f"t_{k}", v.astype(np.float32))
-        put(f"m_{k}", np.where(ok, mean(cell, n * 30)[cell], np.nan).astype(np.float32))
-        put(f"a_{k}", mean(R.d, n)[R.d].astype(np.float32))
+    if "cell" not in kept:
+        rv, rc = (order(R.f(k).astype(float), R.buy, R.start, False) for k in ("vol60", "lcap"))
+        ok = R.buy & np.isfinite(rv) & np.isfinite(rc)
+        kept["cell"] = ok, np.where(ok, np.minimum((np.nan_to_num(rv) * 10).astype(int), 9) * 3 + np.minimum((np.nan_to_num(rc) * 3).astype(int), 2), 0) + R.d.astype(np.int64) * 30
+    ok, cell = kept["cell"]
+    q, n = ok & np.isfinite(v), len(R.days) * 30
+    return np.where(ok, (np.bincount(cell[q], v[q], n) / np.maximum(np.bincount(cell[q], minlength=n), 1))[cell], np.nan)
 
 
-# ── 4. 배우기 ──────────────────────────────────────────────────────
-def learn(a):
-    """kind: mix 그날 전체 평균과 견준 것, mixm 비슷한 종목과 견준 것. y년부터 두 해에 쓸 나무를 그 전 자료로 배운다. y가 LAST 뒤면 사이트에 쓸 나무다"""
+# ── 4. 점수와 가능성 배우기 ──────────────────────────────────────────────
+def learn(y):
+    """y년부터 두 해에 쓸 나무를 그 전 자료로만 배워 그 두 해의 점수를 낸다. y가 LAST 뒤면 사이트에 쓸 나무다"""
     import lightgbm as lgb
-    kind, y = a
     R = rows()
-    I = np.nonzero(R.span(2003, LAST))[0]
-    d = R.d[I]
-    end = d[R.year[I] >= y].min() if y <= LAST else len(R.days)
-    g = lambda p, h: get(f"{p}_r{h}", True)[I].astype(float)
-    aim = sum(np.clip(g("t", h) - g("a" if kind == "mix" else "m", h), lo, hi) * w for h, (w, lo, hi) in AIM.items())
-    fit = (d < end - 62) & (d % 4 == y % 4) & R.buy[I] & np.isfinite(aim)  # 이어진 날은 거의 같은 자료라 나흘에 하루만 쓴다
-    X = np.empty((fit.sum(), len(NAMES)), np.uint8)
-    for j, k in enumerate(NAMES):
-        X[:, j] = get(f"q_{k}", True)[I[fit]]
-    data = lgb.Dataset(X, aim[fit], params={"max_bin": 255, "verbose": -1})
-    use = {"objective": "regression", "learning_rate": .05, "num_leaves": 31, "min_data_in_leaf": 2000, "feature_fraction": .5, "bagging_fraction": .6,
-           "bagging_freq": 1, "lambda_l2": 10, "num_threads": 2, "verbose": -1, "max_bin": 255}
-    trees = [lgb.train(use | {"seed": s}, data, 150) for s in range(2)]
-    if y > LAST:
-        return kind, [table(t.model_to_string()) for t in trees]
-    test = I[(R.year[I] >= y) & (R.year[I] <= y + 1)]
-    X = np.empty((len(test), len(NAMES)), np.uint8)
-    for j, k in enumerate(NAMES):
-        X[:, j] = get(f"q_{k}", True)[test]
-    return kind, test, np.mean([t.predict(X, num_threads=2) for t in trees], 0)
+    f, seen, end = R.f, big(3e10, 3e8), R.at(f"{y}-01-01") if y <= LAST else len(R.days)
+    aim = sum(R.won(*a) for a in AIM) / len(AIM)
+    calm = (f("r5") > -.08) & (f("r5") < .13) & (f("max5") < .14) & (f("r20") < .35)  # 매집 신호보다 조금 넓게 잡은 잔잔한 종목
+    fit = np.nonzero(calm & seen & np.isfinite(aim) & (R.year >= 2003) & (R.d % 2 == 0) & (R.d < end - 22))[0]  # 이어진 날은 거의 같은 자료라 이틀에 하루만 쓴다
+    d, aim = R.d[fit], aim[fit]
+    base = np.clip(np.bincount(d, aim, len(R.days)) / np.maximum(np.bincount(d, minlength=len(R.days)), 1), .002, .6)
+
+    def look(i):
+        X = np.empty((len(i), len(NAMES)), np.uint8)
+        for j, k in enumerate(NAMES):
+            X[:, j] = get(f"q_{k}", True)[i]
+            del kept[f"q_{k}"]
+        return X
+    data = lgb.Dataset(look(fit), aim, init_score=np.log(base / (1 - base))[d], params={"max_bin": 255, "verbose": -1})
+    use = {"objective": "cross_entropy", "learning_rate": .05, "num_leaves": 31, "min_data_in_leaf": 1000, "feature_fraction": .3, "bagging_fraction": .6,
+           "bagging_freq": 1, "lambda_l2": 10, "num_threads": 2, "verbose": -1}
+    trees = [lgb.train(use | {"seed": s}, data, 200) for s in range(3)]
+    test = np.nonzero(seen & (R.span(y, y + 1) if y <= LAST else R.d == R.d.max()))[0]
+    p = np.mean([t.predict(look(test), num_threads=2, raw_score=True) for t in trees], 0)
+    return y, test, p, [table(t.model_to_string()) for t in trees] if y > LAST else None
 
 
 def table(text):
@@ -454,305 +626,146 @@ def table(text):
     return g
 
 
+def even(v):
+    """그날 살핀 종목 안에서 평균 0, 표준편차 1로"""
+    R, q = rows(), np.isfinite(v)
+    m = R.mean(v.astype(float), q)[R.d]
+    return (v - m) / np.sqrt(R.mean((v - m) ** 2, q))[R.d]
+
+
 def walk(pool):
-    """두 해마다 새로 배운 점수. 두 가지를 그날 안에서 표준화해 더한다"""
-    R, out = rows(), {k: np.full(len(get("d")), np.nan, np.float32) for k in ("mix", "mixm")}
-    for kind, i, v in pool.imap_unordered(learn, [(k, y) for y in range(OLD[0], LAST + 1, 2) for k in out], 1):
-        out[kind][i] = v
-    total, n = np.zeros(len(R.d)), len(R.days)
-    for v in out.values():
-        q = np.isfinite(v)
-        cnt = np.maximum(np.bincount(R.d[q], minlength=n), 1)
-        mean = np.bincount(R.d[q], v[q], n) / cnt
-        total += (v - mean[R.d]) / np.maximum(np.sqrt(np.bincount(R.d[q], (v[q] - mean[R.d[q]]) ** 2, n) / cnt)[R.d], 1e-9)
-    put("score", total.astype(np.float32))
-
-
-# ── 5. 굴려 보기 ────────────────────────────────────────────────────
-@nb.njit(cache=True)
-def trade(start, code, S, cut, O, H, L, C, V, listed, t0, t1, n, cost, depth, stop, least, most):
-    """flow.move·decide와 같은 차례로 굴린다. 어제 종가의 점수로 정해 오늘 시가에 먼저 팔고 산다.
-    start·code: 날마다 살 차례, S·cut: 점수와 그날의 기준선(아래로 내려가면 판다), least·most: 적어도, 많아야 가지고 있을 날수"""
-    cash, old, stuck = 1., 1., 0.
-    pos, day, gone = np.full(n, -1), np.zeros(n, np.int64), np.zeros(n, np.int64)
-    share, paid, last, nav = np.zeros(n), np.zeros(n), np.zeros(n), np.zeros(t1 - t0)
-    log = []
-    for t in range(t0, t1):
-        for s in range(n):
-            j, held = pos[s], t - day[s]
-            if j < 0 or not (held >= most or (held >= least and not S[t - 1, j] >= cut[t - 1]) or (stop > 0 and last[s] < paid[s] * (1 - stop))):
-                continue
-            o = O[t, j]
-            if o > 0 and V[t, j] > 0:
-                if H[t, j] <= L[t, j] and o / last[s] - 1 < -.14:
-                    continue  # 하한가로 잠겨 못 판다
-            elif gone[s] >= 9 and not listed[t, j]:
-                o = last[s]  # 상장폐지: 마지막 가격에 정리한다
-            else:
-                continue  # 거래정지: 다시 거래될 때까지 묶인다
-            cash += share[s] * o * (1 - cost / 2)
-            log.append((j, day[s], t, o / paid[s] - 1))
-            pos[s] = -1
-        for k in range(start[t - 1], min(start[t], start[t - 1] + depth)):
-            free, j, o = np.nonzero(pos < 0)[0], code[k], O[t, code[k]]
-            if not len(free):
-                break
-            if np.any(pos == j) or not (o > 0 and V[t, j] > 0) or o / C[t - 1, j] - 1 >= (.145 if H[t, j] <= L[t, j] else .295):
-                continue  # 이미 담았거나, 거래가 없거나, 상한가로 시작해 살 수 없다
-            s, pay = free[0], min(cash, old / n)
-            if pay <= 1e-9:
-                break
-            pos[s], paid[s], share[s], day[s], last[s], gone[s] = j, o, pay * (1 - cost / 2) / o, t, o, 0
-            cash -= pay
-        v = cash
-        still = 0.
-        for s in range(n):
-            j = pos[s]
-            if j < 0:
-                continue
-            if C[t, j] > 0:
-                last[s] = C[t, j]
-            gone[s] = 0 if listed[t, j] else gone[s] + 1
-            v += share[s] * last[s]
-            if not V[t, j] > 0:
-                still += share[s] * last[s]
-        stuck += still / v
-        nav[t - t0] = old = v
-    left = [(pos[s], day[s], last[s] / paid[s] - 1, V[t1 - 1, pos[s]] > 0) for s in range(n) if pos[s] >= 0]
-    return nav, log, stuck / (t1 - t0), left
-
-
-def run(span, score, buy, by=None, n=SLOTS, out=OUT, cost=COST, how="open", depth=None, stop=0., least=1, most=9999):
-    """span 기간을 굴린 {year 한 해 평균, dd 가장 큰 하락, years {해: [이 방법, 코스피, 코스닥]}, log 판 종목, left 남은 종목, …}
-    buy: 살 수 있는 종목, by: 살 차례를 정하는 값, out: 1보다 크면 등수, 아니면 점수의 기준선, how: open 다음 날 시가, close 다음 날 종가, late 이틀 뒤 시가"""
+    """두 해마다 새로 배운 점수와 사이트에 쓸 나무"""
     R = rows()
-    al, by = R.span(*span) & np.isfinite(score), score if by is None else by
-    S = np.full((len(R.days), len(R.codes)), np.nan, np.float32)
-    S[R.d[al], R.c[al]] = score[al]
-    i = np.nonzero(al & buy)[0]
-    i = i[np.lexsort((-by[i], R.d[i]))]
-    start, cut = np.searchsorted(R.d[i], np.arange(len(R.days) + 2)), np.full(len(R.days), float(out))
-    if out > 1:
-        cut = np.array([score[i[a + min(b - a, out) - 1]] if b - a > 50 else -np.inf for a, b in zip(start[:-2], start[1:-1])])
-    if how == "late":
-        start, S, cut = np.r_[0, start[:-1]], np.vstack([S[:1] * np.nan, S[:-1]]), np.r_[-np.inf, cut[:-1]]
-    O, H, L, C = (get(k) for k in ("aO", "aH", "aL", "aC"))
-    if "V" not in kept:
-        kept["V"], kept["listed"] = np.nan_to_num(get("Volume", True)).astype(np.float32), get("Close", True) > 0
-    t0, t1 = R.at(f"{span[0]}-01-01"), R.at(f"{span[1]}-12-32")
-    nav, log, stuck, left = trade(start, R.c[i].astype(np.int64), S, cut, C if how == "close" else O, H, L, C, kept["V"], kept["listed"], t0, t1, n, cost, depth or n, float(stop), least, most)
-    line = [np.r_[1., nav], *(R.idx[k, t0 - 1:t1] for k in (1, 3))]
-    when = np.array([int(x[:4]) for x in R.days[t0:t1]])
-    years = {int(y): [float(100 * (x[q[-1] + 1] / x[q[0]] - 1)) for x in line] for y in np.unique(when) for q in [np.nonzero(when == y)[0]]}
-    net = [100 * ((1 + x[3]) * (1 - cost / 2) ** 2 - 1) for x in log]
-    return {**dict(zip(("year", "kospi", "kosdaq"), (float(100 * ((x[-1] / x[0]) ** (250 / len(nav)) - 1)) for x in line))),
-            "dd": float(100 * (line[0] / np.maximum.accumulate(line[0]) - 1).min()), "years": years, "log": log, "net": np.array(net), "stuck": 100 * stuck, "left": left}
+    out = np.full(len(R.d), np.nan)
+    for y, i, p, trees in pool.imap_unordered(learn, [LAST + 1, *reversed(range(WALK, LAST + 1, 2))], 1):
+        if trees:
+            with open(f"{W}/trees.json", "w") as f:
+                json.dump({"trees": trees, "day": int(R.d[i[0]]), "code": R.c[i].tolist(), "raw": p.tolist()}, f)
+        else:
+            out[i] = p
+    put("score", even(out).astype(np.float32))
 
 
-def liquid():
-    return (rows().f("lamt20") > np.log(AMOUNT)) & (rows().f("lcap") > np.log(CAP))
+def mood():
+    """시장이 요즘 얼마나 들썩이는지: 하루에 움직이는 폭의 평균(로그)과, 한 달 사이 30% 넘게 오른 종목의 비율(로그). 날마다 하나씩"""
+    R, m = rows(), big(RULE["cap"], RULE["amount"])
+    return np.log(np.maximum(R.mean(R.f("atr20"), m), 1e-4)), np.log(R.mean((R.f("r20") >= .3) * 1., m) + .01)
 
 
-def level(span, score):
-    """그날 살핀 종목 안에서 점수가 아래에서 어디쯤인지 (0~1)"""
+def logit(X, hit, n=1.):
+    """로지스틱 회귀. hit: 급등한 수, n: 모두 몇"""
+    b = np.zeros(X.shape[1])
+    for _ in range(25):
+        p = 1 / (1 + np.exp(-X @ b))
+        b += np.linalg.solve(X.T @ (X * (n * p * (1 - p))[:, None]) + 1e-3 * np.eye(len(b)), X.T @ (hit - n * p))
+    return b
+
+
+def chance():
+    """해마다 그 전 자료로만 맞춘 급등 가능성과 그날의 기준선(%), 사이트에 쓸 식(매집 신호 종목, 아무 종목)"""
+    R, s, (a, b) = rows(), get("score"), mood()
+    hit, use, hot = R.won("up20", RULE["goal"]), signal() & np.isfinite(s), big(RULE["cap"], RULE["amount"]) & (R.year >= 2003)
+    know, days = np.nonzero(use & np.isfinite(hit))[0], np.column_stack([np.ones(len(a)), a, b])
+    n, k = (np.bincount(R.d[q], w, len(a)) for q in [hot & np.isfinite(hit)] for w in (None, hit[q]))
+    X, odds = lambda i: np.column_stack([np.ones(len(i)), s[i], a[R.d[i]], b[R.d[i]]]), lambda x: 1 / (1 + np.exp(-x))
+    P, usual = np.full(len(s), np.nan), np.full(len(a), np.nan)
+    for y in range(OLD[0], LAST + 1):
+        lo, hi = R.at(f"{y}-01-01"), R.at(f"{y}-12-32")
+        i, old, t = np.nonzero(use & (R.year == y))[0], know[R.d[know] < lo - 22], np.nonzero(n[:lo - 22])[0]
+        P[i] = 100 * odds(X(i) @ logit(X(old), hit[old]))
+        usual[lo:hi] = 100 * odds(days[lo:hi] @ logit(days[t], k[t], n[t]))
+    brief, t = lambda v: [round(float(x), 4) for x in v], np.nonzero(n)[0]
+    return P, np.maximum(RULE["line"], np.floor(RULE["edge"] * usual + .5)), {"chance": brief(logit(X(know), hit[know])), "usual": brief(logit(days[t], k[t], n[t]))}
+
+
+# ── 5. 결과 ────────────────────────────────────────────────────────
+def once(P, listed, a, b):
+    """a일부터 b일 앞까지의 목록을 사이트의 기록(flow.advance)처럼 센다. 한 종목은 20거래일 동안 한 번만. 줄 번호를 돌려준다"""
     R = rows()
-    o, n = np.lexsort((score, R.d)), np.diff(R.start)
-    p = np.full(len(R.d), np.nan, np.float32)
-    p[o] = (np.arange(len(R.d)) - R.start[R.d[o]]) / np.maximum(n[R.d[o]] - 1, 1)
-    p[~(R.span(*span) & np.isfinite(score))] = np.nan
-    return p
+    i = np.nonzero(listed & (R.d >= a) & (R.d < b))[0]
+    i, seen, out = i[np.lexsort((-P[i], R.d[i]))], {}, []
+    for k, t, c in zip(i, R.d[i], R.c[i]):
+        if t - seen.get(c, -99) >= RULE["span"]:
+            seen[c] = t
+            out.append(k)
+    return np.array(out)
 
 
-def shape():
-    """횡보하는 종목, 그 가운데 최근 5일 거래량이 앞 60일 평균의 1.5배를 넘은 종목 (flow.calm, flow.busy)"""
-    f = rows().f
-    calm = (f("box20") <= .20) & (np.abs(f("r20")) <= .08)
-    return calm, calm & (np.exp(f("v5_60")) > 1.5)
-
-
-def job(a):
-    """시험 하나. 여러 개를 나란히 돌린다"""
-    kind, span, key, seed = a
-    R, liq = rows(), liquid()
-    if kind == "main":
-        return run(span, get("score"), liq, **key)
-    if kind == "part":  # 대상 종목을 무작위로 4분의 3만 남긴다. 등수도 그만큼 줄어든다
-        rg, out = np.random.default_rng(seed), []
-        for _ in range(6):
-            some = np.where((rg.random(len(R.codes)) < .75)[R.c], get("score"), np.nan).astype(np.float32)
-            out.append(run(span, some, liq, out=75, how=key))
-        return [[x["year"], sum(v[0] < 0 for v in x["years"].values())] for x in out]
-    p, (calm, both) = level(span, get("score")), shape()
-    if kind == "quiet":  # 횡보하는 종목 가운데 점수 위쪽 20%를 사서 절반 아래로 내려가면 판다
-        some = (np.random.default_rng(1000 + seed).random(len(R.codes)) < .75)[R.c]
-        return run(span, p, (both if key == "vol" else calm) & liq & (p >= .8) & some, out=.5, how="close" if key == "close" else "open")["year"]
-    q = np.random.default_rng(seed).random(len(R.d)).astype(np.float32)  # alone: 무작위로 열 종목씩 사서 40거래일 뒤에 판다
-    return run(span, q, (both if key == "user" else True) & liq, n=10, depth=9999, out=.5, least=40, most=40)["year"]
-
-
-# ── 6. 어떤 모습 뒤에 올랐나 ────────────────────────────────────────────
-def after(mask):
-    """mask인 종목을 다음 거래일 시가에 샀을 때. 같은 종목은 20거래일 안에 다시 세지 않는다"""
+def follow(k, p, end):
+    """목록에 오른 종목의 end일까지의 결과 (flow.follow와 같다)"""
     R = rows()
-    i = np.nonzero(mask & R.buy)[0]
-    i = i[np.lexsort((R.d[i], R.c[i]))]
-    i = np.sort(i[first(R.c[i], R.d[i], 20)])
-    t = lambda k: get(f"t_{k}")[i].astype(float)
-    v = {k: t(k) - get(f"m_{k}")[i] for k in ("r20", "r40", "up", "dn")}  # 비슷한 종목과의 차이
-    # 겹치는 날이 많아 달마다 평균을 내고 건수의 제곱근으로 가중한 t
-    q = np.isfinite(v["r40"])
-    mo = R.month[i[q]] - R.month[i[q]].min()
-    n = np.bincount(mo)
-    x, w = np.bincount(mo, v["r40"][q])[n > 0] / n[n > 0], np.sqrt(n[n > 0])
-    mu = (x * w).sum() / w.sum()
-    r = lambda x, k=1: round(float(x), k)
-    return {"n": len(i), "day": r(round(len(i) / len(np.unique(R.d[(R.d >= R.d[i].min()) & (R.d <= R.d[i].max())])), 2)), "r20": r(100 * (np.nanmean(t("r20")) - .004)),
-            "r40": r(100 * (np.nanmean(t("r40")) - .004)), "v20": r(100 * np.nanmean(v["r20"]), 2), "v40": r(100 * np.nanmean(v["r40"]), 2),
-            "t40": r(mu / np.sqrt((w ** 2 * (x - mu) ** 2).sum()) * w.sum()), "up": r(100 * np.nanmean(t("up"))), "upv": r(100 * np.nanmean(v["up"])),
-            "dn": r(100 * np.nanmean(t("dn"))), "dnv": r(100 * np.nanmean(v["dn"]))}
+    t, c = int(R.d[k]), int(R.c[k])
+    O, H, C = (get(x, True)[t + 1:min(t + RULE["span"], end) + 1, c] for x in ("aO", "aH", "aC"))
+    run, d = {"c": str(R.codes[c]), "name": str(R.names[c]), "d": str(R.days[t]), "p": np.floor(10 * p) / 10, "n": min(end - t, RULE["span"])}, np.nonzero(O > 0)[0]
+    if len(d):
+        high = H[d] / O[d[0]] - 1
+        run |= {"hi": round(100 * float(high.max()), 1), "now": round(100 * float(C[d[-1]] / O[d[0]] - 1), 1), "hit": next((int(x) + 1 for x, h in zip(d, high) if h >= RULE["goal"]), None)}
+    return run
 
 
-@nb.njit(cache=True)
-def first(c, d, gap):
-    """종목·날 순서로 놓인 사건에서, 앞서 센 것과 gap 거래일 넘게 떨어진 것만"""
-    keep, code, day = np.zeros(len(c), np.bool_), -1, -9999
-    for j in range(len(c)):
-        if c[j] != code or d[j] - day >= gap:
-            keep[j], code, day = True, c[j], d[j]
-    return keep
-
-
-def looks(span):
-    """모습과 지표마다 그 뒤 40거래일의 결과"""
-    R = rows()
-    f, al, (calm, user), p = R.f, R.span(*span), shape(), level(span, get("score"))
-    v5, hi, lo, r20, box = np.exp(f("v5_60")), f("hi250"), f("lo250"), f("r20"), f("box20")
-    brief, pair = lambda a: [a[k] for k in ("v40", "t40", "up", "dn", "n", "day")], lambda a: [a["v40"], a["t40"]]
-    s = {k: after(al & user & m) for k, m in {"user": True, "user_good": p > .8, "user_mid": (p >= .5) & (p <= .8), "user_bad": p < .5, "user_high": hi > -.10, "user_far": hi < -.30}.items()}
-    out = {"pattern": {k: brief(v) for k, v in s.items()}, "gap": s["user"]["upv"]}
-    # 1년 최저가에서 60% 넘게 오른 종목을, 최고가에서 내려온 정도와 거래량이 줄고 는 것으로 나눈다
-    out["where"] = {k: [pair(after(al & (lo > .6) & (hi > a) & (hi <= b) & m)) for m in (v5 < .6, v5 > 1.5)] for k, a, b in
-                    (("0~-3", -.03, 0), ("-3~-10", -.10, -.03), ("-10~-20", -.2, -.1), ("-20~-35", -.35, -.2), ("-35~-60", -.6, -.35))}
-    r1, v1 = f("r1"), np.exp(f("v1_20"))
-    new60 = (f("hi60") >= -1e-6) & (box <= .30) & (v1 > 3) & (r1 < .15) & (r20 - r1 < .08)
-    out["famous"] = {k: brief(after(al & m)) for k, m in {
-        "bottom_spike": (r1 > .07) & (r1 < .20) & (v1 > 5) & (np.abs(r20 - r1) < .08) & (hi < -.20),  # 바닥에서 거래량 5배 장대양봉
-        "high60_only": new60 & (hi < -.20), "mjb3": f("mjb60") >= 3, "obv_div": (f("obvp120") > .97) & (hi < -.10) & calm, "obv_same": (f("obvp120") > .97) & (hi > -.10) & calm,
-        "abs6_high": (f("abs60") >= 6) & calm & (hi > -.10), "ma_tight": (f("magap") < .015) & (v5 > 2) & (hi > -.10), "high250": new60 & (hi >= -1e-6)}.items()}
-    # 횡보하는 종목 안에서 지표가 낮은 20%와 높은 20%
-    out["ind"], i = {}, np.nonzero(calm)[0]
-    for k in "v5_60 lamt20 turn250 obv60 clv20 cmf60 vw120 avh250 avv120 hi250 lo250".split():
-        o = i[np.lexsort((f(k)[i], R.d[i]))]
-        s = np.searchsorted(R.d[o], np.arange(len(R.days) + 1))
-        n, q = np.diff(s)[R.d[o]], np.full(len(R.d), 125.)
-        q[o] = np.where(n < 20, 125, 250 * (np.arange(len(o)) - s[R.d[o]]) / np.maximum(n - 1, 1))
-        out["ind"][k] = [pair(after(al & calm & m)) for m in (q <= 50, q >= 200)]
-    out["busy"] = after(al & (get("q_v5_60") >= 200))["v40"]  # 횡보와 상관없이 거래량이 가장 많이 는 20%
-    # 1~5위에 든 종목과 살 수 있는 종목 전체
-    liq = liquid()
-    i = np.nonzero(al & liq & np.isfinite(p))[0]
-    i = i[np.lexsort((-get("score")[i], R.d[i]))]
-    five = np.zeros(len(R.d), bool)
-    five[i[np.arange(len(i)) - np.searchsorted(R.d[i], R.d[i]) < SLOTS]] = True
-    out["top"], out["all"] = ({k: v for k, v in after(m).items() if k != "day"} for m in (five, al & liq & (R.d % 5 == 0)))
-    mid = lambda v, k=None: [round(float(np.nanmedian(v[m])), k) for m in (five, al & liq)]
-    out["looks"] = {"low": mid(100 * lo, 1), "vol": mid(v5, 2), "box": mid(100 * box, 1), "big": mid(f("nbig250")), "cap": mid(np.exp(f("lcap")) / 1e8),
-                    "flat": [round(100 * float(calm[m].mean())) for m in (five, al & liq)]}
+def report(model, P, line):
+    """과거 결과 → flow.json (화면에 나오는 숫자)"""
+    R, f, r1 = rows(), rows().f, lambda x: round(float(x), 1)
+    hit, drop, hot, calm, (five, twenty) = R.won("up20", RULE["goal"]), R.won("dn20", -.15), big(RULE["cap"], RULE["amount"]), still(), grown()
+    like, know, listed, sign = alike(hit), np.isfinite(hit), P >= line[R.d], signal()
+    rate = lambda v, m: r1(100 * np.nanmean(v[m & know]))
+    out = {"made": str(dt.date.today())}
+    for key, span in (("old", OLD), ("new", NEW)):
+        al = R.span(*span) & know
+        days, won = len(np.unique(R.d[al])), al & listed & (hit > 0)
+        per, run = lambda m: r1((al & m).sum() / days), once(P, listed, R.at(f"{span[0]}-01-01"), R.at(f"{span[1]}-12-32"))
+        out[key] = {"span": list(span), "all": rate(hit, al & hot), "sign": rate(hit, al & sign), "hit": rate(hit, al & listed), "like": rate(like, al & listed), "guess": r1(P[al & listed].mean()), "plain": rate(hit, al & (P >= RULE["line"])),
+                    "once": r1(100 * np.nanmean(hit[run])), "signs": per(sign), "perday": per(listed),
+                    "bands": [[a, b, rate(hit, al & m), per(m)] for a, b in ((0, 5), (5, 10), (10, 15), (15, 20), (20, 25), (25, 100)) for m in [sign & (P >= a) & (P < b)]],
+                    "reach": [[x, *(rate(R.won("up20" if x > 0 else "dn20", x / 100), al & m) for m in (listed, hot))] for x in (10, 20, 30, 50, -15)],
+                    "half": int(np.median(R.y("hit")[won])), "after": r1(100 * np.median(R.y("end20")[won])), "back": r1(100 * (R.y("end20")[won] < 0).mean()),
+                    "drop": rate(drop, al & listed), "dropAll": rate(drop, al & hot),
+                    "find": [rate(hit, al & hot & calm & m) for m in (
+                        (f("a5_60") < np.log(1.2)) & (f("v20_120") < np.log(1.2)), (f("a5_60") > np.log(1.5)) & (f("nv5") <= 2), five, twenty,
+                        (f("v20_120") > np.log(1.5)) & (f("a5_60") < 0), (five | twenty) & (f("box20") < .10), (five | twenty) & (f("box20") > .25))]}
+    out["years"] = [[y, r1((m & listed).sum() / len(np.unique(R.d[m]))), rate(hit, m & listed), rate(hit, m & hot), rate(like, m & listed)] for y in range(OLD[0], LAST + 1) for m in [know & (R.year == y)]]
+    # 사이트가 목록을 내보내기 전의 석 달: 결과가 다 나온 것과, 아직 지켜보는 것(사이트가 이어서 잰다)
+    begin = R.at(START)
+    run = [follow(k, P[k], begin - 1) for k in once(P, listed, begin - 100, begin) if R.d[k] >= begin - 80]
+    out["recent"], out["open"] = ([x for x in run if (x["n"] >= RULE["span"]) == y] for y in (True, False))
+    out["recentAll"], out["share"] = rate(hit, hot & (R.d >= begin - 80) & (R.d < begin - RULE["span"])), share(model)
+    write("flow.json", out)
     return out
 
 
-def before():
-    """급등(다음 날 10% 넘게 오르며 시작해 10거래일 안에 40% 이상) 바로 전의 모습. [보통 날, 급등 직전, 그 가운데 앞선 20일이 조용하던 급등] %"""
-    R = rows()
-    y, f, (calm, both) = lambda k: get(f"y_{k}"), R.f, shape()
-    base = R.buy & R.span(2003, LAST) & np.isfinite(y("mfe10"))
-    hot, e = base & ((1 + y("mfe10")) * (1 + y("o1")) - 1 >= .4) & (y("c1") >= .10), []
-    for m in (hot, hot & (f("max20") < .10)):
-        i = np.nonzero(m)[0]
-        i = i[np.lexsort((R.d[i], R.c[i]))]
-        e.append(i[np.r_[True, (np.diff(R.c[i]) != 0) | (np.diff(R.d[i]) > 40)]])  # 40거래일 안에 이어진 급등은 처음 한 번만 센다
-    see = {"flat": calm, "flat_vol": both, "vol": np.exp(f("v5_60")) > 1.5, "falling": f("r20") < -.15, "rising": f("r20") > .15}
-    return {"n": len(e[0]), "calm": len(e[1])} | {k: [round(float(100 * m[i].mean()), 1) for i in (base, *e)] for k, m in see.items()}
-
-
-# ── 7. 결과 파일 ────────────────────────────────────────────────────
 def write(name, data):
     with open(os.path.join(HERE, name), "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
 
 
-def report(pool, model):
-    """과거 성적과 지표별 결과 → flow.json (화면에 나오는 숫자)"""
-    R, r1 = rows(), lambda x: round(float(x), 1)
-    tests = {"base": {}, "cost1": {"cost": .01}, "close": {"how": "close"}, "late": {"how": "late"}, "ten": {"n": 10}, "r50": {"out": 50}, "r150": {"out": 150}, "stop15": {"stop": .15}}
-    todo = [("main", s, v, 0) for s in (OLD, NEW) for v in tests.values()] + [("part", NEW, k, s) for k in ("open", "close", "late") for s in (1, 2, 3, 4)]
-    todo += [("quiet", s, k, i) for k in ("base", "close", "vol") for s in (OLD, NEW) for i in range(24)]
-    todo += [("alone", s, k, i) for k in ("user", "all") for s, n in ((OLD, 16), (NEW, 24)) for i in range(n)]
-    got = {}
-    for a, x in zip(todo, pool.imap(job, todo, 1)):
-        got.setdefault((a[0], a[1], str(a[2])), []).extend(x if a[0] == "part" else [x])
-    see = dict(zip((OLD, NEW), pool.map(looks, (OLD, NEW), 1)))
-    out = {"made": str(dt.date.today())}
-    name = lambda x: [str(R.names[int(x[0])]), str(R.days[int(x[1])])]
-    for key, span in (("old", OLD), ("new", NEW)):
-        V = {k: got["main", span, str(v)][0] for k, v in tests.items()}
-        b, n = V["base"], len(V["base"]["years"])
-        net, log = b["net"], b["log"]
-        line = lambda i: [*name(log[i]), str(R.days[int(log[i][2])]), r1(net[i])]
-        beat, per = lambda v: sum(x[0] > x[1] and x[0] > x[2] for x in v["years"].values()), lambda v: round(len(v["log"]) / n)
-        o, held = np.argsort(net), np.array([x[2] - x[1] for x in log])
-        out[key] = {"span": list(span), **{k: r1(b[k]) for k in ("year", "kospi", "kosdaq", "dd")}, "beat": beat(b), "of": n, "years": {y: [r1(x) for x in v] for y, v in b["years"].items()},
-                    "tests": {k: [r1(v["year"]), r1(v["dd"]), beat(v), sum(x[0] < 0 for x in v["years"].values()), per(v)] for k, v in V.items()},
-                    "trade": {"n": len(log), "win": r1(100 * (net > 0).mean()), "avg": round(float(net.mean()), 2), "mid": r1(np.median(net)), "up": r1(net[net > 0].mean()), "down": r1(net[net <= 0].mean()),
-                              "days": r1(held.mean()), "pct": [r1(x) for x in np.percentile(net, [1, 5, 25, 50, 75, 95, 99])], "big30": r1(100 * (net >= 30).mean()), "bad20": r1(100 * (net <= -20).mean()),
-                              "worst": [line(i) for i in o[:5]], "best": [line(i) for i in o[::-1][:5]], "per": per(b)},
-                    "halt": [line(i) for i in np.nonzero(held >= 200)[0]] + [[*name(x), None, r1(100 * x[2])] for x in b["left"] if not x[3]],
-                    "stuck": r1(b["stuck"]), "top": see[span]["top"], "all": see[span]["all"]}
-    brief = lambda v: [r1(x) for x in (sum(v) / len(v), min(v), max(v))]
-    P = {k: got["part", NEW, k] for k in ("open", "close", "late")}
-    out["part"] = {"n": len(P["open"]), **{k: brief([x[0] for x in v]) for k, v in P.items()}, "lose": r1(np.mean([x[1] for x in P["open"]]))}
-    both = lambda k: {q: [see[s][k][q] for s in (OLD, NEW)] for q in see[NEW][k]}
-    out |= {"pattern": both("pattern"), "where": {k: v[0] + v[1] for k, v in both("where").items()}, "famous": both("famous"), "ind": {k: v[0] + v[1] for k, v in both("ind").items()}, "before": before()}
-    for kind, keys in (("quiet", ("base", "close", "vol")), ("alone", ("user", "all"))):
-        out[kind] = {k: [brief(got[kind, s, k]) for s in (OLD, NEW)] for k in keys}
-    out["pattern"]["user_gap"], out["case"], out["busy"] = see[NEW]["gap"], CASE, [see[s]["busy"] for s in (OLD, NEW)]
-    # 2023년 4월에 무너진 여덟 종목: [이름, 4거래일 동안의 등락률, 무너지기 전날의 점수 위치]
-    a, z, p, C = R.at("2023-04-21"), R.at("2023-04-27"), level(NEW, get("score")), get("aC")
-    at = {c: int(np.nonzero(R.codes == c)[0][0]) for c in CRASH}
-    out["crash"] = [[n, r1(100 * (C[z, at[c]] / C[a, at[c]] - 1)), round(float(p[(R.d == a) & (R.c == at[c])][0]), 3)] for c, n in CRASH.items()]
-    out["share"], out["looks"] = share(model), see[NEW]["looks"]
-    write("flow.json", out)
-    return out
-
-
 def share(model):
-    """주제마다 점수를 움직인 정도 (%). 사이트의 계산(flow.score)으로 마지막 해의 다섯 날을 나눠 본다"""
-    sys.path.insert(0, os.path.dirname(HERE))
-    import flow
-    R, tot = rows(), np.zeros(len(THEMES))
-    for t in (len(R.days) - k for k in (2, 10, 27, 47, 74)):
-        X = np.stack([get(f"q_{k}", True)[R.start[t]:R.start[t + 1]] for k in NAMES], 1).tolist()
-        tot += np.abs(flow.score(X, model)[1]).mean(0)
+    """주제마다 매집 신호 종목의 점수를 움직인 정도 (%). 사이트의 계산(flow.score)으로 마지막 해의 여섯 날을 나눠 본다"""
+    R, tot, sign = rows(), np.zeros(len(THEMES)), signal()
+    for t in (len(R.days) - k for k in (3, 20, 60, 100, 150, 200)):
+        i = np.arange(R.start[t], R.start[t + 1])
+        X = np.stack([get(f"q_{k}", True)[i] for k in NAMES], 1).tolist()
+        tot += np.abs(np.array(flow.score(X, model)[1])[sign[i]]).mean(0)
     return dict(zip(THEMES, (round(100 * x / tot.sum(), 1) for x in tot)))
 
 
-def same(model, n=400):
-    """사이트의 계산(flow.measure, flow.place, flow.score)이 여기서 배울 때 쓴 계산과 같은지"""
-    sys.path.insert(0, os.path.dirname(HERE))
-    import flow
-    R, g, worst, t = rows(), {k: get(k, True) for k in (*RAW, "bad")}, {}, len(rows().days) - 2
+def same(model, last, n=300):
+    """사이트의 계산(flow.measure, rising, quiet, place, score)이 여기서 배울 때 쓴 계산과 같은지"""
+    R, g, worst = rows(), {k: get(k, True) for k in (*RAW, "bad")}, {}
+    sign, hot = signal(), big(RULE["cap"], RULE["amount"])
     for i in np.random.default_rng(0).choice(np.nonzero(R.span(2017, LAST))[0], n, False):  # 가격제한폭이 바뀐 2015년이 1년치 신호에 걸리는 날은 상한가를 세는 기준이 달라 뺀다
         s = tape(R.c[i], g)
         live = flow.measure({k: s[k].tolist() for k in "OHLCVAM"} | {"K": s["D"].tolist()}, int(np.searchsorted(s["D"], R.d[i])) + 1)
-        for k in NAMES:
+        for k in (*OLDER, *MORE):
             a, b = live[k], float(R.f(k)[i])
             gap = float(a is not None and np.isfinite(b)) if a is None or not np.isfinite(b) else abs(a - b) / max(1, abs(b))
             worst[k] = max(worst.get(k, 0), gap if (a is None) == (not np.isfinite(b)) else 9)
-    bad = {k: v for k, v in worst.items() if v > 1e-3}
-    q = slice(R.start[t], R.start[t + 1])
+        worst["매집 신호"] = max(worst.get("매집 신호", 0), float((flow.rising(live) and flow.quiet(live) and hot[i]) != sign[i]))
+    bad, q = {k: v for k, v in worst.items() if v > 1e-3}, slice(R.start[last["day"]], R.start[last["day"] + 1])
     far = max(abs(x - y) for k in NAMES for x, y in zip(flow.place([None if not np.isfinite(x) else float(x) for x in R.f(k)[q]]), get(f"q_{k}")[q].tolist()))
-    print(f"사이트 계산과 견줌: 신호 {n}건의 가장 큰 차이 {max(worst.values()):.1e}", "다른 신호 " + str(bad) if bad else "", f"순위 차이 {far}", flush=True)
-    if bad or far:
+    z, raw = flow.score(np.stack([get(f"q_{k}")[q] for k in NAMES], 1).tolist(), model)[0], np.array(last["raw"])
+    off = np.abs(np.array(z) - (raw - raw.mean()) / raw.std()).max() if last["code"] == R.c[q].tolist() else 9
+    print(f"사이트 계산과 견줌: 신호 {n}건의 가장 큰 차이 {max(worst.values()):.1e}", "다른 신호 " + str(bad) if bad else "", f"순위 차이 {far}, 점수 차이 {off:.1e}", flush=True)
+    if bad or far or off > 1e-3:
         raise SystemExit("사이트의 계산(flow.py)과 다릅니다")
 
 
@@ -784,7 +797,7 @@ def main(folder, work, fill=False):
     W, t0 = work, time.time()
     os.makedirs(W, exist_ok=True)
     say = lambda x: print(f"{time.time() - t0:5.0f}초 {x}", flush=True)
-    steps = ((["aC"], "자료", lambda p: grid(folder, p), 4), (["y_c1"], "신호와 결과", signals, 4), (["a_dn"], "견줄 평균", lambda p: peers(), 1),
+    steps = ((["aC"], "자료", lambda p: grid(folder, p), 4), (["y_hit"], "신호와 결과", signals, 4), ([f"f_{KIN[-1]}"], "함께 움직이는 종목", kin, 4),
              ([f"q_{k}" for k in NAMES], "순위", lambda p: p.map(place, NAMES, 1), 4), (["score"], "두 해마다 새로 배운 점수", walk, 2))
     for files, title, step, n in steps:
         if not all(map(done, files)):
@@ -792,15 +805,14 @@ def main(folder, work, fill=False):
                 step(pool)
             kept.clear()
         say(title)
-    with Pool(2) as pool:
-        groups = dict(pool.map(learn, [(k, LAST + 1) for k in ("mix", "mixm")], 1))
-    model = {"rule": {"n": SLOTS, "out": OUT, "cap": CAP, "amount": AMOUNT, "cost": COST}, "names": NAMES, "themes": {k: v.split() for k, v in THEMES.items()}, "groups": groups}
+    P, line, number = chance()
+    last = json.load(open(f"{W}/trees.json"))
+    model = {"rule": RULE, **number, "names": NAMES, "themes": THEMES, "groups": {"surge": last["trees"]}}
     write("flow_model.json", model)
-    say("사이트에 쓸 공식")
-    same(model)
-    with Pool(4) as pool:
-        out = report(pool, model)
-    say("성적 " + json.dumps({k: [out[k][q] for q in ("year", "kospi", "kosdaq", "dd", "beat", "of")] for k in ("old", "new")}) + " 4분의 3만 " + json.dumps(out["part"]))
+    say("사이트에 쓸 점수")
+    same(model, last)
+    out = report(model, P, line)
+    say("결과 " + json.dumps({k: {q: v for q, v in out[k].items() if q not in ("reach", "bands", "find")} for k in ("old", "new")}))
     if fill:
         seed(folder)
         say("지난 시세")

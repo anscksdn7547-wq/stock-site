@@ -102,8 +102,8 @@ main>section{container-type:inline-size}.scroll{overflow-x:auto}#list td:nth-chi
 #pm,#fm{margin:14px 0 18px}.pv .verdict{margin:0 0 6px}.pv h3{margin-top:30px}.pv .note{max-width:80ch;word-break:keep-all}
 .pv table{margin-top:8px}.pv :is(th,td){padding:8px;white-space:normal}.pv :is(th,td):nth-child(n){width:auto;text-align:right}.pv :is(th,td):first-child{text-align:left;word-break:keep-all}.pv td:nth-child(2) .nm{text-align:right}.pv details{margin-top:4px}summary::before{content:'▸';margin-right:8px;color:var(--sub)}details[open]>summary::before{content:'▾'}
 .pl{list-style:none;margin:12px 0 0;padding:0}.pl li{display:grid;grid-template-columns:28px minmax(0,1fr) 132px minmax(100px,26%);gap:2px 14px;align-items:center;border-bottom:1px solid var(--line);padding:10px 0;font-variant-numeric:tabular-nums}.pl.two li{grid-template-columns:28px minmax(0,1fr) minmax(120px,34%)}.pl li>span:first-child{color:var(--sub);text-align:right}.pl p{margin:0;font-size:15px;color:var(--sub);word-break:keep-all}.pl .nm{min-height:32px}
-.since{font-size:14px;color:var(--sub);text-align:right}.since span{display:block;white-space:nowrap}.since b{font-weight:600}.pv th{word-break:keep-all}.pv a{color:inherit;text-underline-offset:3px}.tag.bad{background:none;color:var(--sub);box-shadow:inset 0 0 0 1px var(--axis)}.pv .cmp.end :is(th,td):last-child{text-align:left;padding-left:14px;word-break:keep-all}.tag{display:inline-block;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap}
-@container(max-width:640px){.pl li,.pl.two li{grid-template-columns:24px minmax(0,1fr) auto}.pl .heat,.pl.two .heat{grid-column:2/-1}.since{font-size:13px}}
+.since{font-size:14px;color:var(--sub);text-align:right}.since span{display:block;white-space:nowrap}.since b{font-weight:600}.pv th{word-break:keep-all}.pv a{color:inherit;text-underline-offset:3px}.tag.bad{background:none;color:var(--sub);box-shadow:inset 0 0 0 1px var(--axis)}.pv .cmp.end :is(th,td):last-child{text-align:left;padding-left:14px;word-break:keep-all}.vol{display:block;width:100%;height:46px}.vol.tall{height:150px;margin-top:10px}.pl.past{margin-top:6px}.pl.past li{grid-template-columns:52px minmax(0,1fr);align-items:baseline;padding:6px 0}.pl.past li>span:first-child{text-align:left}.pl.past .nm{min-height:0}.tag{display:inline-block;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px;font-size:12px;font-weight:600;vertical-align:1px;white-space:nowrap}
+@container(max-width:640px){.pl li,.pl.two li{grid-template-columns:24px minmax(0,1fr) auto}.pl .heat,.pl.two .heat,.pl .vol{grid-column:2/-1}.since{font-size:13px}}
 .why{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px 12px;align-items:center;font-size:14px;margin:8px 0 6px;font-variant-numeric:tabular-nums}.why i{position:relative;height:10px;background:linear-gradient(var(--axis),var(--axis)) center/1px 100% no-repeat}.why u{position:absolute;inset:0 auto 0 50%;background:var(--s1);border-radius:0 4px 4px 0}.why u.neg{inset:0 50% 0 auto;background:var(--sub);border-radius:4px 0 0 4px}.why b{font-weight:500;text-align:right}.why.share i{background:none}.why.share u{inset:0 auto 0 0}.why.share{max-width:520px}
 .pv .log :is(th,td):nth-child(n){text-align:left;vertical-align:top;word-break:keep-all}.pv .log td:nth-child(n) .nm{font-weight:400;min-height:0;display:inline;text-align:left}.pv .log:not(.sig) td:first-child{white-space:nowrap}@media(max-width:560px){.pv .log{font-size:13px}.pv .log :is(th,td){padding:8px 4px}.pv .log.sig :is(th,td):is(:nth-child(2),:nth-child(5)){display:none}}.pv .log.sig :is(th,td):is(:nth-child(3),:nth-child(4)){text-align:right;white-space:nowrap}
 .how{margin:8px 0 0;padding-left:22px;max-width:80ch;word-break:keep-all}.how li{margin-bottom:8px}
@@ -560,95 +560,80 @@ function pickTrust(k,S,sg,I,p1){
   <li>지금 공식은 ${S.to.slice(0,4)}년까지의 자료로 배웠습니다. 해마다 새로 배우는 것을 전제로 시험했습니다.${S.aged?` 새로 배우지 않고 3년을 묵혀 쓰면 한 해 평균이 ${p1(S.aged[k][0])}에서 ${p1(S.aged[k][1])}로 ${S.aged[k][1]<S.aged[k][0]-1?'낮아졌습니다':'비슷했습니다'}(2009년 이후).`:''}</li></ul>
   <details><summary>조건을 바꿔 본 결과</summary><table class="cmp"><thead><tr><th>바꾼 점</th><th>후보</th><th>12번 평균</th><th>${I}</th><th>이긴 해</th><th>최대 하락</th></tr></thead><tbody>${Object.entries({'지금 공식':[R.r,R.b,R.won,R.of,R.dd,R.robust[1]],...R.tests}).map(([t,v])=>`<tr><td>${t}</td>${sg(v[0])}${v[5]==null?'<td>–</td>':sg(v[5])}${sg(v[1])}<td>${v[2]}/${v[3]}</td><td>${pc(v[4],'%',0)}</td></tr>`).join('')}</tbody></table></details>`;
 }
-// ---------- 세력찾기 ---------- 매일의 계산과 기록은 flow.py, 공식과 과거 시험은 research/flow_study.py
-const FLOW={top:'점수 1~5위',rise:'횡보하며 거래량 느는 종목',test:'지표별 검증 결과'};
-let L_=null,fpick='top',flowDraw=()=>{};
-const flowOn=()=>L_?.v===1,ranked=o=>Object.keys(o).sort((a,b)=>o[a][0]-o[b][0]),ftop=()=>flowOn()?ranked(L_.now.top)[0]:null; // 숫자로만 된 코드는 객체 안의 순서가 바뀌므로 늘 다시 줄 세운다
-// 종목마다 잰 흔적: [20일 폭, 20일 등락, 5일 거래량 배수, 1년 최고 종가 대비, 1년 최저 종가 대비, 거래량만 는 날, 10% 넘게 오른 날, OBV, CMF, 1년 최고가부터의 평균 단가 대비, 평균 거래대금]
-const whole=v=>{const r=Math.round(v);return(r>0?'+':r<0?'−':'')+n0(Math.abs(r))+'%'};
-const marks=x=>`1년 최저가보다 ${whole(x[4])}, 최고가보다 ${whole(x[3])}, 5일 거래량 ${x[2].toFixed(1)}배`;
-const side=p=>p>=80?'<b class="tag">좋은 쪽</b>':p<50?'<b class="tag bad">나쁜 쪽</b>':'';
+// ---------- 세력찾기 ---------- 매일의 계산과 기록은 flow.py, 점수를 만들고 과거로 확인한 과정은 research/flow_study.py
+const FLOW={now:'오늘의 순위',past:'지난 목록의 결과',how:'과거 확인과 방법'};
+let L_=null,fpick='now',flowDraw=()=>{};
+const flowOn=()=>L_?.v===2,ftop=()=>flowOn()?L_.now.list[0]?.[0]:null,marks=x=>Object.fromEntries(L_.trace.map((k,i)=>[k,x[i]]));
+const whole=v=>{const r=Math.round(v);return(r>0?'+':r<0?'−':'')+n0(Math.abs(r))+'%'},times=v=>v.toFixed(1)+'배',odds=p=>Math.floor(p)+'%';
+// 위는 종가, 아래는 하루 거래대금. 거래대금이 평소의 1.5배를 넘은 날은 막대를 색칠한다
+function tradeBox(o,[usual,v],tall){
+  const z=D.dates.indexOf(L_.now.d),a=z-v.length+1,c=a<0?[]:o.c.slice(a,z+1),ok=c.filter(x=>x!=null);if(ok.length<2)return'<span></span>';
+  const H=tall?150:46,B=tall?60:20,T=tall?76:22,lo=Math.min(...ok),hi=Math.max(...ok),mid=(lo+hi)/2,half=Math.max((hi-lo)/2,mid*.15),top=Math.max(...v),y=x=>1+(mid+half-x)/half/2*(T-2); // 조금 움직인 종목이 크게 흔들린 것처럼 보이지 않게, 세로는 적어도 위아래 15%를 담는다
+  const bar=f=>v.map((x,i)=>x&&f(x)?`M${i+.14} ${H}v${-Math.max(1,x/top*B).toFixed(1)}h.72V${H}z`:'').join(''),hot=x=>x>1.5*usual;
+  return`<svg class="vol${tall?' tall':''}" data-h="${esc(o.code)}" data-r="${a},${z}" viewBox="0 0 ${v.length} ${H}" preserveAspectRatio="none" role="img" aria-label="최근 ${v.length}거래일의 종가와 거래대금. 거래대금이 평소의 1.5배를 넘은 날 ${v.filter(hot).length}일">
+  <path d="${bar(x=>!hot(x))}" fill="var(--axis)"/><path d="${bar(hot)}" fill="var(--s1)"/><path d="M${c.map((x,i)=>x==null?'':`${i+.5} ${y(x).toFixed(1)}`).filter(Boolean).join('L')}" fill="none" stroke="var(--ink)" stroke-width="${tall?2:1.5}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
 function flowBox(o,full){ // full이 아니면 점수 한 줄만
-  if(!flowOn())return'';
-  const N=L_.now,a=N.top[o.code],b=a?null:N.rise[o.code]||N.rest[o.code],x=a?a[4]:b?.[1];if(!x)return'';
-  const v=(a?.[3]||[]).map(point),m=Math.max(10,...v.map(Math.abs)),f=(t,d)=>`<div><dt>${t}</dt><dd>${d}</dd></div>`;
-  const head=`세력 점수 ${a?`${grade(a[2])}점${Number.isInteger(a[0])?`, ${n0(N.n)}종목 중 ${a[0]}위`:''}`:`위쪽 ${Math.max(1,Math.round(100-b[0]))}%`}`;if(!full)return`<p class="note" style="margin-bottom:20px">${head}</p>`;
-  return`<h3>${head}</h3>${a?`<div class="why">${L_.themes.map((t,i)=>`<span>${t}</span><i><u class="${v[i]<0?'neg':''}" style="width:${Math.abs(v[i])/m*50}%"></u></i><b>${sign(v[i])}</b>`).join('')}</div>`:''}
-  <dl style="margin-top:12px">${f('20일 동안 고가와 저가 차이',x[0].toFixed(0)+'%')}${f('20일 등락',pc(x[1],'%',1))}${f('최근 5일 거래량 (앞 60일 평균 대비)',x[2].toFixed(2)+'배')}${f('1년 최고 종가 대비',whole(x[3]))}${f('1년 최저 종가 대비',whole(x[4]))}${f('주가는 그대로, 거래량만 두 배인 날 (60일)',x[5]+'일')}${f('10% 넘게 오른 날 (1년)',x[6]+'일')}${f('OBV (60일, 오른 날 − 내린 날 거래량)',whole(x[7]))}${f('CMF (60일, CLV로 잰 자금 흐름)',whole(x[8]))}${f('AVWAP (1년 최고가 날부터의 평균 단가) 대비',whole(x[9]))}${f('하루 평균 거래대금 (20일)',won(x[10]))}</dl><p class="note" style="margin-bottom:20px">${md(N.d)} 종가 기준</p>`;
+  const i=flowOn()?L_.now.list.findIndex(x=>x[0]===o.code):-1;if(i<0)return'';
+  const[,p,s,x,w,kin,b]=L_.now.list[i],t=marks(x),head=`세력찾기 ${i+1}위, ${s}점, 급등 가능성 ${odds(p)}`;if(!full)return`<p class="note" style="margin-bottom:20px">${head}</p>`;
+  const v=w.map(point),m=Math.max(10,...v.map(Math.abs)),f=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`,by=c=>A.find(a=>a.code===c)?.name||c;
+  return`<h3>${head}</h3>${tradeBox(o,b,true)}<div class="ends" style="margin-bottom:6px"><span>${md(D.dates[Math.max(0,D.dates.indexOf(L_.now.d)-b[1].length+1)])}</span><span>${md(L_.now.d)}</span></div><p class="note" style="margin-bottom:16px">위는 종가, 아래는 하루 거래대금입니다. 거래대금이 평소(${won(b[0])})의 1.5배를 넘은 날을 색칠했습니다.</p>
+  <div class="why">${L_.themes.map((a,k)=>`<span>${a}</span><i><u class="${v[k]<0?'neg':''}" style="width:${Math.abs(v[k])/m*50}%"></u></i><b>${sign(v[k])}</b>`).join('')}</div><p class="note">평균인 50점에서 주제마다 더하고 뺀 점수입니다. ${md(L_.now.d)} 종가 기준</p>
+  <dl style="margin-top:12px">${f('5일 거래대금 (앞 60일 평균 대비)',times(t.money))}${f('20일 거래량 (앞 100일 평균 대비)',times(t.volume))}${t.days?f('거래량이 평소보다 많은 지',t.days+'일째'):''}${f('5일 등락',pc(t.r5,'%',1))}${f('20일 등락',pc(t.r20,'%',1))}${f('20일 동안 고가와 저가 차이',t.box.toFixed(0)+'%')}${f('OBV (20일, 거래량 대비)',pc(t.obv,'%',0))}${f('CLV (20일 평균, −100~+100)',pc(t.clv,'',0))}${f('AVWAP 대비 (두 달 중 거래가 가장 많던 날부터)',pc(t.avwap,'%',1))}${f('1년 최고 종가 대비',whole(t.high))}${f('1년 최저 종가 대비',whole(t.low))}${f('1년 동안 10% 넘게 오른 날',t.big+'일')}${f('하루 평균 거래대금',won(t.amount))}</dl>
+  ${kin.length?`<p class="note" style="margin:10px 0 20px">함께 움직이던 종목이 먼저 올랐습니다: ${kin.map(([c,r])=>`${esc(by(c))} ${pc(r,'%',1)}`).join(', ')} (5일 등락)</p>`:''}`;
 }
 function flowView(){
-  const el=$('v-flow'),tabs=`<h2>세력찾기</h2><p class="note">코스피·코스닥의 모든 보통주에서 거래량, 거래대금, 하루의 고가·저가·종가로 누군가 사 모으거나 주가를 움직인 흔적을 잽니다. 과거에 그런 흔적 뒤에 실제로 올랐는지를 배운 공식으로 날마다 순위를 매깁니다. 세력이 정말 있는지는 시세만으로 알 수 없고, 과거에 통했다고 앞으로도 통한다는 보장은 없습니다.</p>
+  const el=$('v-flow'),tabs=`<h2>세력찾기</h2><p class="note">거래량과 거래대금이 며칠째 느는데 주가는 아직 급등하지 않은 종목을 찾아, 급등할 가능성이 높은 순서로 거래일마다 나열합니다. 급등은 목록에 오른 다음 거래일 시가부터 20거래일(약 한 달) 안에 30% 넘게 오르는 것으로 셉니다. 언제 팔지는 정하지 않습니다.</p>
   <div class="seg" id="fm">${Object.entries(FLOW).map(([k,t])=>`<button data-m="${k}" aria-pressed="${k===fpick}">${t}</button>`).join('')}</div>`;flowDraw=()=>{};
-  if(!flowOn()){el.innerHTML='<h2>세력찾기</h2><p class="note">순위를 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
-  const N=L_.now,ST=L_.study,G=ST.new,O=ST.old,z=D.dates.indexOf(N.d),by=c=>A.find(a=>a.code===c)||{code:c,name:c,c:[]},p1=v=>pc(v,'%',1),num=(v,u='%')=>`<b class="${cl(v)}">${pc(v,u,1)}</b>`,sg=(v,u='%',d=1)=>`<td class="${cl(v)}">${pc(v,u,d)}</td>`;
-  const name=o=>`<button class="nm" data-o="${esc(o.code)}">${esc(o.name)}</button>`,strip=o=>z>=60&&o.c.length?heat(o,[z-59,z]):'',Y0=G.span[0],Y1=G.span[1],V0=O.span.join('~')+'년',V1=G.span.join('~')+'년',pp=v=>sg(v,'%p');
-  if(fpick==='rise'){
-    const T=ST.pattern,u=T.user[1],hit=Math.round(u[4]*u[2]/100),list=g=>`<ol class="pl">${ranked(g).reverse().map((c,i)=>{const[p,x]=g[c];const o=by(c),w=o.c[z];return`<li><span>${i+1}</span><div>${name(o)} ${side(p)}<p>점수 위쪽 ${Math.max(1,Math.round(100-p))}%. ${marks(x)}, 20일 등락 ${whole(x[1])}</p></div><div class="since"><span>${md(N.d)} 종가</span><span><b>${w?n0(w)+'원':'–'}</b></span></div>${strip(o)}</li>`}).join('')}</ol>`;
-    const row=(t,k)=>{const[a,b]=T[k];return`<tr><td>${t}</td>${sg(a[0],'%p',2)}${sg(b[0],'%p',2)}<td>${b[2]}%</td><td>${b[3]}%</td></tr>`},QT=ST.quiet,AL=ST.alone.user;
-    el.innerHTML=`${tabs}<p class="verdict">이 모습만으로는 오를 종목을 가려내지 못했습니다.</p>
-    <p class="note">주가는 횡보하는데 거래량이 며칠째 느는 종목을 그대로 찾은 목록입니다. 20거래일 동안 고가와 저가의 차이가 20% 안이고, 20거래일 전보다 8% 넘게 오르거나 내리지 않았고, 최근 5일 거래량이 그 앞 60일 평균의 1.5배를 넘은 종목입니다.</p>
-    <p class="note" style="margin-top:10px">${V1}에 이런 일이 ${n0(u[4])}번 있었고, 그 뒤 40거래일 안에 30% 넘게 오른 것은 ${n0(hit)}번(${u[2]}%)입니다. 크기와 변동이 비슷한 다른 종목도 ${r1(u[2]-T.user_gap)}%가 그만큼 올랐습니다. 급등한 종목만 거꾸로 보면 이 모습이 눈에 띄지만, <b>같은 모습인데 오르지 않은 종목이 ${Math.round((u[4]-hit)/hit)}배 많았습니다.</b> 이 모습만 보고 아무거나 열 종목씩 사서 40거래일 뒤에 팔았다면 한 해 평균 ${p1(AL[1][0])}였습니다(코스피 ${p1(G.kospi)}).</p>
-    <p class="note" style="margin-top:10px">그래서 사는 목록이 아니라 지켜볼 목록입니다. 다만 세력 점수와 1년 안에서의 위치를 함께 보면 결과가 갈렸습니다.</p>
-    <table class="cmp"><thead><tr><th>40거래일 뒤, 비슷한 종목과의 차이</th><th>${V0}</th><th>${V1}</th><th>30% 넘게 오름</th><th>15% 넘게 내림</th></tr></thead><tbody>${row('이 모습 전체','user')}${row('세력 점수 위쪽 20% (좋은 쪽)','user_good')}${row('세력 점수 가운데','user_mid')}${row('세력 점수 아래쪽 절반 (나쁜 쪽)','user_bad')}${row('1년 최고가에서 10% 안','user_high')}${row('1년 최고가에서 30% 넘게 내려옴','user_far')}</tbody></table>
-    <p class="note" style="margin-top:8px">오른쪽 두 칸은 ${V1}에 40거래일 안에 한 번이라도 그만큼 오르거나 내린 비율입니다.</p>
-    <h3>${md(N.d)} 횡보하며 거래량이 는 종목 ${Object.keys(N.rise).length}개</h3><p class="note">세력 점수가 높은 순입니다.</p>${Object.keys(N.rise).length?list(N.rise):'<p class="note">오늘은 없습니다.</p>'}
-    <h3>거래량은 아직 늘지 않았지만 점수가 높은 횡보 종목</h3><p class="note">과거에는 거래량이 이미 는 종목보다 이쪽이 나았습니다. 횡보 종목 가운데 점수 위쪽 20%를 다섯 개씩 사서 점수가 절반 아래로 내려가면 팔았을 때, 한 해 평균은 ${V1}에 ${p1(QT.base[1][0])}, 거래량까지 는 종목만 고르면 ${p1(QT.vol[1][0])}였습니다. 하지만 시가를 놓치고 종가에 사면 ${p1(QT.close[1][0])}로 코스피(${p1(G.kospi)})보다 낮아서, 이것도 사는 목록으로 쓰지 않습니다.</p>${Object.keys(N.rest).length?list(N.rest):'<p class="note" style="margin-top:8px">오늘은 없습니다.</p>'}`;return}
-  if(fpick==='test'){
-    const gap=(t,k,u,d)=>{const[a,b,c,e]=ST.ind[k].map(v=>v[0]),x=Math.round((b-a)*100)/100,y=Math.round((e-c)*100)/100,m=Math.min(Math.abs(x),Math.abs(y));return[t,x,y,x*y<0||m<.25?'쓸모 없음':`${m>=1?'뚜렷함':'약함'}, ${x>0?u:d}`]};
-    const I=[gap('1년 최저가에서 오른 정도','lo250','많이 오를수록 좋음',''),gap('1년 최고가와의 거리','hi250','가까울수록 좋음',''),gap('VWAP (120일 평균 단가)','vw120','위에 있을수록 좋음',''),gap('AVWAP (1년 최고가 날부터)','avh250','위에 있을수록 좋음',''),gap('AVWAP (거래량이 가장 많던 날부터)','avv120','위에 있을수록 좋음',''),gap('CMF (60일 자금 흐름)','cmf60','높을수록 좋음',''),gap('CLV (20일 평균)','clv20','높을수록 좋음',''),gap('1년 평균 회전율','turn250','','낮을수록 좋음'),gap('하루 평균 거래대금 (20일)','lamt20','클수록 좋음','작을수록 좋음'),gap('OBV (60일)','obv60','높을수록 좋음','낮을수록 좋음'),gap('최근 5일 거래량 증가','v5_60','늘수록 좋음','줄수록 좋음')];
-    const W=Object.entries(ST.where).map(([k,v])=>[{'0~-3':'3% 안','-3~-10':'3~10% 아래','-10~-20':'10~20% 아래','-20~-35':'20~35% 아래','-35~-60':'35~60% 아래'}[k],...v.map(x=>x[0])]),FM={obv_same:'OBV와 주가가 함께 1년 고점 근처 (횡보)',abs6_high:'주가는 그대로인데 거래량만 두 배인 날이 60일에 6번 이상, 1년 고점 근처',ma_tight:'이동평균선이 모이고 거래량 두 배, 1년 고점 근처',high250:'횡보하다 거래량 3배로 1년 신고가',obv_div:'OBV만 고점이고 주가는 제자리',mjb3:'매집봉(거래량 3배에 긴 윗꼬리)이 60일에 3번 이상',high60_only:'1년 고점은 먼데 거래량 3배로 60일 신고가',bottom_spike:'바닥에서 거래량 5배 장대양봉'};
-    const say=(a,b)=>a>=1&&b>=1?'좋았음':a<=-.5&&b<=-.5?'나빴음':'최근 약해짐',BF=ST.before,bf=(t,k)=>`<tr><td>${t}</td><td>${BF[k][0]}%</td><td>${BF[k][1]}%</td></tr>`;
-    el.innerHTML=`${tabs}<p class="verdict">거래량이 늘었다는 사실보다 어느 자리에서 늘었는지가 중요했습니다.</p>
-    <p class="note">2007년부터 상장폐지된 종목까지 넣고, 같은 날 크기와 변동이 비슷한 종목보다 40거래일 뒤에 얼마나 더 오르거나 덜 올랐는지 쟀습니다. 모두 %p 차이입니다.</p>
-    <h3>횡보하는 종목에서 지표마다 얼마나 쓸모 있었나</h3><p class="note">지표가 높은 쪽 20% 종목의 결과에서 낮은 쪽 20% 종목의 결과를 뺀 값입니다. 두 기간에서 모두 같은 방향이어야 믿을 만합니다.</p>
-    <table class="cmp end"><thead><tr><th>지표</th><th>${V0}</th><th>${V1}</th><th>결론</th></tr></thead><tbody>${I.map(([t,a,b,s])=>`<tr><td>${t}</td>${sg(a,'%p',2)}${sg(b,'%p',2)}<td>${s}</td></tr>`).join('')}</tbody></table>
-    <p class="note" style="margin-top:8px">횡보하는지와 상관없이 모든 종목에서 보면, 최근 5일 거래량이 가장 많이 는 20%는 오히려 비슷한 종목보다 ${ST.busy.map(v=>pc(v,'%p',2)).join(', ')} 나빴습니다(${V0}, ${V1}).</p>
-    <h3>거래량이 느는 자리</h3><p class="note">1년 최저가에서 60% 넘게 오른 종목을 최고가에서 내려온 정도로 나눴습니다. ‘늘 때’는 최근 5일 거래량이 앞 60일 평균의 1.5배를 넘은 것, ‘줄 때’는 0.6배에 못 미친 것입니다. 고점 가까이에서는 거래량이 줄며 쉬는 쪽이 더 좋았고, 고점에서 20% 넘게 내려온 뒤 거래량이 늘면 크게 나빴습니다.</p>
-    <table class="cmp"><thead><tr><th>1년 최고가에서</th><th>줄 때 ${O.span.map(y=>String(y).slice(2)).join('~')}년</th><th>늘 때 ${O.span.map(y=>String(y).slice(2)).join('~')}년</th><th>줄 때 ${G.span.map(y=>String(y).slice(2)).join('~')}년</th><th>늘 때 ${G.span.map(y=>String(y).slice(2)).join('~')}년</th></tr></thead><tbody>${W.map(([t,...v])=>`<tr><td>${t}</td>${v.map(pp).join('')}</tr>`).join('')}</tbody></table>
-    <h3>흔히 말하는 매집 신호</h3><table class="cmp end"><thead><tr><th>신호</th><th>${V0}</th><th>${V1}</th><th>결론</th></tr></thead><tbody>${Object.entries(FM).map(([k,t])=>{const[a,b]=ST.famous[k];return`<tr><td>${t}</td>${sg(a[0],'%p',2)}${sg(b[0],'%p',2)}<td>${say(a[0],b[0])}</td></tr>`}).join('')}</tbody></table>
-    <h3>급등 직전에는 어떤 모습이었나</h3><p class="note">2003~2026년에 10거래일 안에 40% 넘게 오른 ${n0(BF.n)}번을 거꾸로 살폈습니다. 급등은 횡보하던 종목보다 이미 크게 흔들리던 종목에서 더 자주 시작됐습니다.</p>
-    <table class="cmp"><thead><tr><th>그날까지의 모습</th><th>보통 날</th><th>급등 직전</th></tr></thead><tbody>${bf('20일 동안 횡보','flat')}${bf('횡보하며 5일 거래량 1.5배','flat_vol')}${bf('5일 거래량 1.5배 (횡보가 아니어도)','vol')}${bf('20일에 15% 넘게 내리던 중','falling')}${bf('20일에 15% 넘게 오르던 중','rising')}</tbody></table>`;return}
-  const H=N.at,R_=L_.rule,order=ranked(N.top),L=order.filter(c=>Number.isInteger(N.top[c][0])&&N.top[c][0]<=R_.n),held=Object.keys(H).sort((a,b)=>(N.top[a]?.[0]??9999)-(N.top[b]?.[0]??9999)),fresh=!held.length,names=a=>a.map(by).map(name).join(', ')||'<span class="note">–</span>',C=(R_.cost*100).toFixed(1);
-  const why=a=>L_.themes.map((t,i)=>[t,point(a[3][i])]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([t,p])=>`${t.replace(/ \(.*/,'')} +${p}`).join(', ');
-  const row=c=>{const o=by(c),a=N.top[c],h=H[c],p=o.c[z],r=a&&Number.isInteger(a[0])?a[0]:null;return`<li><span>${r??'–'}</span><div>${name(o)}${N.in.includes(c)?' <b class="tag">살 종목</b>':N.out.includes(c)?' <b class="tag">팔 종목</b>':''}<p>${a?[`${grade(a[2])}점`,why(a),a[1]&&r?`전날 ${Math.floor(a[1])}위`:'',r?'':'회사 크기나 거래대금이 기준 아래로 줄어 순위에서는 빠짐'].filter(Boolean).join('. ')+`<br>${marks(a[4])}`:'거래정지 등으로 순위에서 빠짐'}</p></div><div class="since">${h?`<span>${md(h[0])}부터 ${num(h[1])}</span><span>지수보다 ${num(r1(h[1]-h[2]),'%p')}</span>`:`<span>${md(N.d)} 종가</span><span><b>${p?n0(p)+'원':'–'}</b></span>`}</div>${strip(o)}</li>`};
-  const todo=fresh?`다음 거래일 아침에 ${N.in.length}종목을 처음 삽니다.`:N.in.length||N.out.length?`다음 거래일 아침에 ${N.out.length?`${N.out.length}종목을 ${N.in.length?'팔고 ':'팝니다.'}`:''}${N.in.length?`${N.in.length}종목을 삽니다.`:''}`:'사고팔 종목이 없습니다. 담고 있는 종목을 그대로 둡니다.';
-  const log=[...L_.log].reverse(),lt=a=>`<table class="log"><thead><tr><th>정한 날</th><th>살 종목</th><th>팔 종목</th><th>1~${R_.n}위</th></tr></thead><tbody>${a.map(x=>`<tr><td>${md(x.d)}</td><td>${names(x.in)}</td><td>${names(x.out)}</td><td>${names(x.top)}</td></tr>`).join('')}</tbody></table>`;
-  const live=L_.nav,last=live.at(-1),done=[...L_.done].reverse(),K=G.trade,PT_=ST.part,yr=s=>Object.entries(s.years),yt=s=>`<table class="cmp"><thead><tr><th>연도</th><th>세력찾기</th><th>코스피</th><th>코스닥</th></tr></thead><tbody>${[...yr(s)].reverse().map(([y,v])=>`<tr><td>${y}</td>${v.map(x=>sg(x)).join('')}</tr>`).join('')}</tbody></table>`;
-  const less=yr(G).filter(([,v])=>v[0]<=v[1]||v[0]<=v[2]),best=yr(G).sort((a,b)=>b[1][0]-a[1][0])[0],rest=i=>{const a=yr(G).filter(([y])=>y!==best[0]);return(a.reduce((m,[,v])=>m*(1+v[i]/100),1)**(1/a.length)-1)*100};
-  const NM={base:'지금 방법',cost1:'비용을 왕복 1%로',ten:'열 종목으로 나누기',r50:'50위 밖으로 밀리면 팔기',r150:'150위 밖으로 밀리면 팔기',stop15:'산 값에서 15% 떨어지면 팔기',close:'다음 날 종가에 사고팔기',late:'이틀 뒤 시가에 사고팔기'},X=ST.looks,CR=ST.crash,E=v=>v.map(([n,a,b,r])=>`<tr><td>${esc(n)}</td><td>${a.slice(2).replaceAll('-','/')}~${b?b.slice(2).replaceAll('-','/'):'거래정지 중'}</td>${sg(r)}</tr>`).join('');
-  el.innerHTML=`${tabs}<p class="verdict">${todo}</p>
-  <p class="note">${md(N.d)} 종가로 정했습니다. 시가총액 1,000억 원과 하루 평균 거래대금 10억 원이 넘는 ${n0(N.n)}종목의 순위이고, 점수는 평균이 50점입니다.${newYear(N.d)?' <b>새해 첫 거래일은 한 시간 늦은 오전 10시에 장이 열립니다.</b>':''}</p>
-  ${fresh?'':`<h3>담고 있는 종목</h3><ol class="pl">${held.map(row).join('')}</ol>`}
-  <h3${fresh?' style="margin-top:18px"':''}>${md(N.d)}의 1~${R_.n}위</h3><ol class="pl">${L.map(row).join('')}</ol>
-  ${N.spare.length?`<p class="note" style="margin-top:8px">살 종목이 상한가로 시작해 살 수 없으면 ${names(N.spare)}에서 순서대로 대신 삽니다.</p>`:''}
-  <details><summary>다음 순위 보기 (아직 사지 않는 종목)</summary><ol class="pl">${order.filter(c=>!L.includes(c)&&!H[c]).slice(0,10).map(row).join('')}</ol></details>
-  <h3>따라 하는 방법</h3><ol class="how"><li><b>처음에는 1~${R_.n}위를 같은 금액씩 삽니다.</b> 한 종목에 20%씩입니다. 나중에 시작해도 그날의 1~${R_.n}위로 시작하면 됩니다. 추세 후보찾기와 함께 한다면 돈을 따로 나눠 두세요.</li>
-  <li><b>산 종목은 6위로 밀려도 그대로 두고, ${R_.out}위 밖으로 밀리면 다음 거래일 아침 시가에 팝니다.</b> 평균 ${Math.round(K.days)}거래일 가지고 있었습니다.</li>
-  <li><b>자리가 비었을 때만 그날의 1~${R_.n}위에서 가지고 있지 않은 종목을 삽니다.</b> 다섯 종목이 차 있으면 1위가 바뀌어도 사지 않습니다. 한 해에 ${K.per}종목, 1주일에 하나쯤 바뀌었습니다.</li>
-  <li><b>장이 열리기 전에 시장가로 주문합니다.</b> 시가를 놓치고 그날 종가에 사고팔면 한 해 평균이 ${p1(PT_.open[0])}에서 ${p1(PT_.close[0])}로 낮아졌습니다.</li></ol>
-  <h3>날마다 바뀐 내용</h3>${lt(log.slice(0,8))}${log.length>8?`<details><summary>이전 내용 더 보기</summary>${lt(log.slice(8))}</details>`:''}
-  <h3>실제 기록</h3>${live.length>1?`<p class="note">${md(live[1][0])} 시가에 처음 사서 지금까지 ${num(r1(last[1]/live[0][1]*100-100))}, 같은 동안 코스피는 ${num(r1(last[2]/live[0][2]*100-100))}, 코스닥은 ${num(r1(last[3]/live[0][3]*100-100))}입니다. 사고판 비용 왕복 ${C}%를 뺐고, 한 번 남긴 기록은 고치지 않습니다.</p><div class="leg"><span><i style="background:var(--s1)"></i>세력찾기</span><span><i style="background:var(--s2)"></i>코스피</span><span><i style="background:var(--s3)"></i>코스닥</span></div><div class="chart" id="fnav"></div>${done.length?`<details><summary>판 종목 ${done.length}건 보기</summary><table class="cmp"><thead><tr><th>종목</th><th>기간</th><th>수익률</th><th>지수 대비</th></tr></thead><tbody>${done.map(x=>`<tr><td>${name(by(x.c))}</td><td>${md(x.d)}~${md(x.x)}</td>${sg(x.r)}${sg(r1(x.r-x.i),'%p')}</tr>`).join('')}</tbody></table></details>`:''}`:`<p class="note">${md(L_.live)} 다음 거래일 시가에 처음 사고, 그날부터 날마다 쌓입니다. 위 방법을 그대로 따라 했을 때의 수익률을 지수와 비교해 남기고, 한 번 남긴 기록은 고치지 않습니다.</p>`}
-  <h3>과거 성적</h3><p class="verdict" style="margin:4px 0 6px">${V1} 한 해 평균 ${num(G.year)}, 코스피는 ${num(G.kospi)}, 코스닥은 ${num(G.kosdaq)}입니다.</p>
-  <p class="note">공식과 사고파는 규칙은 ${V0} 자료로만 정했고, 다 정한 뒤에 ${V1}을 채점했습니다. 두 해마다 그 전까지의 자료만으로 새로 배우게 했고, 상장폐지되거나 거래가 정지된 종목도 그대로 넣었고, 왕복 비용 ${C}%를 뺐습니다. 배당은 넣지 않았습니다.</p>
-  <p class="note" style="margin-top:10px"><b>이 숫자를 그대로 기대하면 안 됩니다.</b> ${best[0]}년 한 해가 평균을 크게 끌어올렸습니다. 그해를 빼면 한 해 평균은 ${p1(rest(0))}(코스피 ${p1(rest(1))})입니다. ${less.length?`코스피와 코스닥을 모두 이긴 해는 ${yr(G).length}년 중 ${yr(G).length-less.length}년입니다. `:''}다섯 종목뿐이라 운의 몫도 큽니다. 종목을 무작위로 4분의 3만 남기고 ${PT_.n}번 다시 해 보면 이렇게 흩어졌습니다.</p>
-  <table class="cmp" style="margin-top:12px"><thead><tr><th>사고파는 때 (${V1})</th><th>한 해 평균</th><th>가장 나쁠 때</th><th>가장 좋을 때</th></tr></thead><tbody>${[['다음 날 아침 시가','open'],['다음 날 종가','close'],['이틀 뒤 아침 시가','late']].map(([t,k])=>`<tr><td>${t}</td>${PT_[k].map(x=>sg(x)).join('')}</tr>`).join('')}<tr><td>코스피 지수</td>${sg(G.kospi)}<td>–</td><td>–</td></tr></tbody></table>
-  <p class="note" style="margin-top:16px"><b>해마다의 결과</b></p>${yt(G)}
-  <details><summary>${V0} 결과 보기</summary><p class="note">공식과 규칙을 정하는 데 쓴 기간이라 실제 실력보다 좋게 나옵니다. 한 해 평균 ${p1(O.year)}, 가장 큰 하락 ${-O.dd}%입니다.</p>${yt(O)}</details>
-  <p class="note" style="margin-top:12px"><b>산 종목 ${n0(K.n)}개 가운데 ${Math.round(100-K.win)}%는 손해로 끝났습니다.</b> 이익이 난 종목은 평균 ${p1(K.up)}, 손해가 난 종목은 평균 ${p1(K.down)}였습니다. 가장 큰 손해는 ${esc(K.worst[0][0])} ${p1(K.worst[0][3])}입니다. 전체 금액은 가장 나쁠 때 최고점보다 ${-G.dd}% 줄었습니다.</p>
-  <details><summary>산 종목 하나하나의 결과 보기</summary><table><tbody>${[['수익이 난 비율',K.win+'%'],['평균 수익률',p1(K.avg)],['가운데 값',p1(K.mid)],['30% 넘게 번 비율',K.big30+'%'],['20% 넘게 잃은 비율',K.bad20+'%'],['가지고 있던 기간',`평균 ${K.days}거래일`]].map(([a,b])=>`<tr><td>${a}</td><td>${b}</td></tr>`).join('')}</tbody></table>
-  <table class="cmp"><thead><tr><th>가장 크게 잃은 종목</th><th>기간</th><th>수익률</th></tr></thead><tbody>${E(K.worst)}</tbody></table><table class="cmp"><thead><tr><th>가장 크게 번 종목</th><th>기간</th><th>수익률</th></tr></thead><tbody>${E(K.best)}</tbody></table></details>
-  <details><summary>조건을 바꿔 본 결과</summary><table class="cmp"><thead><tr><th>바꾼 점</th><th>${V1}</th><th>최대 하락</th><th>${V0}</th></tr></thead><tbody>${Object.entries(NM).map(([k,t])=>`<tr><td>${t}</td>${sg(G.tests[k][0])}<td>${pc(G.tests[k][1],'%',0)}</td>${sg(O.tests[k][0])}</tr>`).join('')}</tbody></table></details>
-  <h3>조심할 점</h3><ul class="how"><li><b>크게 흔들립니다.</b> 1~${R_.n}위에 든 종목은 40거래일 안에 ${Math.round(G.top.dn)}%가 한 번은 15% 넘게 떨어졌습니다(전체 종목 ${Math.round(G.all.dn)}%). 30% 넘게 오른 적이 있는 종목은 ${Math.round(G.top.up)}%였습니다(전체 ${Math.round(G.all.up)}%).</li>
-  <li><b>세력이 언제 빠져나갈지는 알지 못합니다.</b> 2023년 4월 <a href="${esc(ST.case)}" target="_blank" rel="noopener">주가조작 사건</a>(재판 진행 중)에 휘말린 ${CR.length}종목(${CR.map(x=>x[0]).join(', ')})은 나흘 만에 ${Math.round(-Math.max(...CR.map(x=>x[1])))}~${Math.round(-Math.min(...CR.map(x=>x[1])))}% 떨어졌습니다. 무너지기 바로 전날 이 공식의 점수는 여덟 종목 모두 위쪽 ${Math.ceil(100-Math.min(...CR.map(x=>x[2]))*100)}% 안이었습니다.</li>
-  <li><b>거래가 정지되면 돈이 묶입니다.</b> ${V1}에 ${G.halt.map(([n,a,b,r])=>`${esc(n)}(${b?`${a.slice(0,4)}년 ${+a.slice(5,7)}월~${b.slice(0,4)}년 ${+b.slice(5,7)}월, ${p1(r)}`:`${a.slice(0,4)}년 ${+a.slice(5,7)}월부터 아직 정지`})`).join(', ')}이 오래 멈췄습니다. 이렇게 묶인 돈이 평균 ${G.stuck}%였습니다.</li>
-  <li><b>오르기 전의 조용한 종목이 아니라, 이미 한 번 크게 움직인 종목이 많습니다.</b> 1~${R_.n}위 종목은 1년 최저가보다 ${Math.round(X.low[0])}% 올라 있었고(가운데 값, 전체 ${Math.round(X.low[1])}%), 횡보 중인 종목은 ${X.flat[0]}%뿐이었습니다. 시가총액은 ${n0(X.cap[0])}억 원으로 작은 회사가 많아, 큰돈을 한꺼번에 넣으면 사는 값이 불리해집니다.</li>
-  <li><b>좋은 쪽으로 나왔을 수 있습니다.</b> 여러 방법을 견줘 고른 것이라 실제 성적은 과거보다 낮을 수 있습니다. 공식은 두 해마다 새로 배우는 것을 전제로 시험했습니다.</li></ul>
-  <h3>공식 설명</h3><ol class="how"><li><b>종목마다 104가지를 잽니다.</b> 최근 거래량이 늘고 준 정도, 오른 날과 내린 날의 거래량 차이(OBV), 종가가 그날 고가와 저가 사이 어디에서 끝났는지(CLV)와 거기에 거래량을 곱한 자금 흐름, 산 사람들의 평균 단가(VWAP, AVWAP), 횡보한 폭, 1년 최고가·최저가와의 거리, 거래량만 는 날과 긴 윗꼬리, 회전율과 회사 크기입니다.</li>
-  <li><b>그날 살핀 ${n0(N.seen)}종목 안에서 몇 등인지로 바꿉니다.</b> 그래야 장이 좋은 날과 나쁜 날을 같은 잣대로 볼 수 있습니다. 관리종목과 스팩, 우선주는 뺍니다.</li>
-  <li><b>과거에서 배운 점수를 매깁니다.</b> 2003년부터 비슷한 모습이던 종목이 그 뒤 2주, 한 달, 두 달 동안 다른 종목보다 더 올랐는지를 배운 결정 나무 600그루의 합입니다.</li></ol>
-  <p class="note" style="margin:14px 0 6px">점수에 영향을 주는 정도</p><div class="why share">${Object.entries(ST.share).sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span>${t}</span><i><u style="width:${v/Math.max(...Object.values(ST.share))*100}%"></u></i><b>${Math.round(v)}%</b>`).join('')}</div>
-  <p style="margin:22px 0 0;max-width:80ch;word-break:keep-all"><b>1년 사이 크게 오른 적이 있고, 아직 최저가보다 훨씬 위에 있으면서, 거래량이 줄어 쉬고 있는 작은 회사가 높은 점수를 받습니다.</b></p>`;
-  flowDraw=()=>{if($('fnav')?.clientWidth)draw($('fnav'),live.map(v=>v[0]),[['세력찾기','--s1',1],['코스피','--s2',2],['코스닥','--s3',3]].map(([n,c,i])=>({n,c,v:live.map(v=>(v[i]/live[0][i]-1)*100)})),'line','%')};flowDraw();
+  if(!flowOn()){el.innerHTML='<h2>세력찾기</h2><p class="note">목록을 불러오지 못했습니다. 잠시 뒤 새로고침해 주세요.</p>';return}
+  const N=L_.now,R_=L_.rule,ST=L_.study,G=ST.new,O=ST.old,by=(c,n)=>A.find(a=>a.code===c)||{code:c,name:n||c,c:[]},yrs=s=>s.span.join('~')+'년',pr=v=>v.toFixed(1)+'%',ea=v=>v.toFixed(1)+'개';
+  const name=(o,t)=>o.c.length?`<button class="nm" data-o="${esc(o.code)}">${esc(t||o.name)}</button>`:esc(o.name),tr=(a,b)=>`<tr><td>${a}</td>${b.map(v=>`<td>${v}</td>`).join('')}</tr>`;
+  if(fpick==='past'){
+    const[live,old]=[L_.runs.filter(r=>r.d>=L_.live),[...ST.recent,...L_.runs.filter(r=>r.d<L_.live)]].map(a=>a.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:b.p-a.p));
+    const row=r=>{const over=r.n>=R_.span;return`<li><span>${md(r.d)}</span><div>${name(by(r.c,r.name))}${r.hit?' <b class="tag">급등</b>':''}<p>가능성 ${odds(r.p)}, ${r.hi==null?r.n?'거래가 멈춰 있음':'다음 거래일부터 셉니다':`${r.hit?`${r.hit}거래일째에 30% 넘음, `:''}가장 높을 때 ${whole(r.hi)}, ${over?'한 달 뒤':'지금'} ${whole(r.now)}`}</p></div></li>`};
+    const list=a=>{const k=30;return a.length?`<ol class="pl past">${a.slice(0,k).map(row).join('')}</ol>${a.length>k?`<details><summary>나머지 ${n0(a.length-k)}종목 보기</summary><ol class="pl past">${a.slice(k).map(row).join('')}</ol></details>`:''}`:'<p class="note" style="margin-top:8px">아직 없습니다.</p>'};
+    const sum=a=>{const e=a.filter(r=>r.n>=R_.span&&r.hi!=null),h=e.filter(r=>r.hit);return[e.length,h.length,Math.round(h.length/e.length*100)]},[ln,lh,lp]=sum(live),[on,oh,op]=sum(old),rise=a=>a.filter(r=>r.hit),from=ST.recent[0].d;
+    el.innerHTML=`${tabs}<p class="verdict">${ln?`목록에 오른 지 한 달이 지난 ${n0(ln)}종목 가운데 ${n0(lh)}종목(${lp}%)이 급등했습니다.`:`${md(L_.live)}부터 목록을 내보내고 있습니다. 한 달이 지난 종목부터 결과를 셉니다.`}</p>
+    <p class="note">기준선을 넘어 목록에 처음 오른 날부터 20거래일 동안 지켜봅니다. 그동안 같은 종목은 다시 세지 않습니다. 맞은 것과 틀린 것을 모두 남깁니다.</p>
+    <h3>내보낸 목록에서 급등한 종목</h3>${list(rise(live))}
+    <h3>내보낸 목록에 오른 종목 모두</h3>${list(live)}
+    <details><summary>날마다의 목록 보기</summary><table class="log"><tbody>${[...L_.days].reverse().map(([d,cut,a])=>`<tr><td>${md(d)}</td><td>${cut?a.slice(0,cut).map(([c,p])=>`${name(by(c))} ${odds(p)}`).join(', '):'기준선을 넘은 종목 없음'}</td></tr>`).join('')}</tbody></table></details>
+    <h3>그 앞의 석 달을 같은 방법으로 다시 계산하면</h3><p class="note">${md(from)}부터 목록에 오른 종목 중 한 달이 지난 ${n0(on)}종목 가운데 ${n0(oh)}종목(${op}%)이 급등했습니다. 같은 동안 아무 종목이나 골랐다면 ${pr(ST.recentAll)}였습니다. 그때까지의 자료로만 배운 점수를 썼습니다.</p>${list(rise(old))}
+    <details><summary>급등하지 않은 종목까지 모두 보기</summary><ol class="pl past">${old.map(row).join('')}</ol></details>`;return}
+  if(fpick==='how'){
+    const one=Math.round(100/G.hit),weak=ST.years.filter(([,n,h,,s])=>n&&h<=s).map(y=>y[0]),F=(i,t)=>tr(t,[pr(O.find[i]),pr(G.find[i])]);
+    el.innerHTML=`${tabs}<p class="verdict">목록에 오른 종목은 ${yrs(G)}에 ${one}개 중 1개꼴(${pr(G.hit)})로 급등했습니다.</p>
+    <p class="note">같은 기간 아무 종목이나 골랐을 때(${pr(G.all)})의 ${(G.hit/G.all).toFixed(1)}배입니다. 나머지 ${one-1}개는 한 달 안에 급등하지 않았다는 뜻이기도 합니다.</p>
+    <p class="note" style="margin-top:8px">찾는 방법과 합격 기준은 ${O.span[1]}년까지의 자료로만 정하고, 다 정한 뒤에 ${yrs(G)}을 한 번만 채점했습니다. 점수는 두 해마다 그 전까지의 자료만으로 새로 배우게 했고, 상장폐지된 종목도 넣었습니다.</p>
+    <table class="cmp"><thead><tr><th>한 달 안에 30% 넘게 오른 비율</th><th>${yrs(O)}</th><th>${yrs(G)}</th></tr></thead><tbody>${tr('<b>목록에 오른 종목</b>',[`<b>${pr(O.hit)}</b>`,`<b>${pr(G.hit)}</b>`])}${tr('평소 흔들리는 폭과 크기가 비슷한 종목',[pr(O.like),pr(G.like)])}${tr('아무 종목',[pr(O.all),pr(G.all)])}${tr('매집 신호가 잡힌 종목 모두',[pr(O.sign),pr(G.sign)])}${tr('하루에 목록에 오른 종목 수',[ea(O.perday),ea(G.perday)])}</tbody></table>
+    <p class="note" style="margin-top:8px"><b>매집 신호가 잡혔다고 모두 급등하지는 않습니다.</b> 신호만으로는 아무 종목과 비슷했고, 그 가운데 무엇이 급등하는지를 점수로 가려야 차이가 났습니다.</p>
+    <h3>짐작한 가능성이 맞았나</h3><p class="note">${yrs(G)}에 매집 신호가 잡힌 모든 종목을 가능성에 따라 나눴습니다.</p>
+    <table class="cmp"><thead><tr><th>짐작한 가능성</th><th>실제로 급등한 비율</th><th>하루 종목 수</th></tr></thead><tbody>${G.bands.map(([a,b,r,n])=>tr(b>=100?`${a}% 이상`:`${a}~${b}%`,[pr(r),ea(n)])).join('')}</tbody></table>
+    <h3>목록에 오른 뒤 한 달 동안</h3>
+    <table class="cmp"><thead><tr><th>${yrs(G)}</th><th>목록</th><th>아무 종목</th></tr></thead><tbody>${G.reach.map(([a,b,c])=>tr(a>0?`${a}% 넘게 오른 적이 있음`:`${-a}% 넘게 떨어진 적이 있음`,[pr(b),pr(c)])).join('')}</tbody></table>
+    <p class="note" style="margin-top:8px">급등한 종목의 절반은 ${G.half}거래일 안에 30%를 넘었습니다. 그대로 두면 한 달 뒤에는 절반이 ${whole(G.after)} 아래에 있었고, ${Math.round(G.back)}%는 산 값보다 낮았습니다.</p>
+    <h3>해마다의 결과</h3><table class="cmp"><thead><tr><th>연도</th><th>목록</th><th>비슷한 종목</th><th>아무 종목</th><th>하루 종목 수</th></tr></thead><tbody>${[...ST.years].reverse().map(([y,n,h,a,s])=>tr(y,[pr(h),pr(s),pr(a),ea(n)])).join('')}</tbody></table>
+    <p class="note" style="margin-top:8px">시장이 조용한 해에는 급등이 드물어 목록도 짧습니다.${weak.length?` 흔들리는 폭과 크기가 비슷한 종목보다 나을 것이 없던 해도 있습니다 (${weak.join(', ')}년).`:''}</p>
+    <h3>찾는 순서</h3><ol class="how"><li><b>거래가 며칠째 는 종목을 찾습니다.</b> 최근 5일 평균 거래대금이 앞 60일 평균의 1.5배를 넘고 닷새 중 사흘 이상 거래량이 평소의 1.5배를 넘은 종목, 또는 20일 평균 거래량이 앞 100일 평균의 1.5배를 넘은 채 아직 식지 않은 종목입니다.</li>
+    <li><b>이미 오른 종목은 뺍니다.</b> 닷새 동안 −5~+10%, 그 사이 하루에 12% 넘게 오른 날이 없고, 20거래일 동안 −15~+20%인 종목만 남깁니다. 시가총액 500억 원과 하루 평균 거래대금 5억 원이 안 되는 종목, 관리종목, 스팩, 우선주도 뺍니다.</li>
+    <li><b>점수를 매깁니다.</b> 종목마다 거래량과 거래대금이 는 모양, OBV, CLV, VWAP·AVWAP, 횡보 폭, 지난 급등, 함께 움직이는 종목 등 161가지를 잽니다. 2003년부터 급등한 종목이 급등 전에 어떤 모습이었는지 배운 결정 나무 600그루가 점수를 냅니다. 그날 살핀 종목의 평균이 50점입니다.</li>
+    <li><b>가능성으로 바꿉니다.</b> 과거에 그만한 점수를 받은 종목이 실제로 급등한 비율입니다. 시장이 들썩이는 때에는 급등이 잦으므로 요즘 시장의 움직임도 함께 봅니다.</li>
+    <li><b>기준선을 넘으면 모두 나열합니다.</b> 기준선은 ${R_.line}%이고, 아무 종목의 가능성도 높은 때에는 그 ${R_.edge}배로 올립니다. 열 종목이 안 되는 날에는 그다음으로 높은 종목까지 보여주고 기준에 못 미쳤다고 적습니다.</li></ol>
+    <p class="note" style="margin-top:10px">기준선을 ${R_.edge}배로 올리는 것만은 ${yrs(G)}의 결과를 본 뒤에 더했습니다. 넣기 전의 급등 비율도 ${pr(G.plain)}로 비슷합니다.</p>
+    <p class="note" style="margin:14px 0 6px">점수에 영향을 주는 정도입니다. 평소 크게 흔들리고 회사가 작고 전에도 급등한 적이 있는 종목, 그리고 거래가 더 많이 늘고 OBV가 오른 종목이 높은 점수를 받습니다. 거래가 는 모양은 종목을 고르는 첫 단계에서 이미 썼으므로 점수에서는 비중이 작습니다.</p><div class="why share">${Object.entries(ST.share).sort((a,b)=>b[1]-a[1]).map(([t,v])=>`<span>${t}</span><i><u style="width:${v/Math.max(...Object.values(ST.share))*100}%"></u></i><b>${pr(v)}</b>`).join('')}</div>
+    <h3>거래가 는 모양에 따라</h3><p class="note">주가가 아직 급등하지 않은 종목만 놓고 견준 급등 비율입니다. 거래가 며칠 이어져 는 종목은 늘지 않은 종목이나 하루 이틀만 터진 종목보다 자주 급등했습니다. 거래가 늘어도 아주 좁게 횡보하는 종목은 급등이 드물었습니다.</p><table class="cmp"><thead><tr><th></th><th>${yrs(O)}</th><th>${yrs(G)}</th></tr></thead><tbody>${F(0,'거래가 늘지 않은 종목')}${F(1,'거래가 하루 이틀만 터진 종목')}${F(2,'닷새 중 사흘 넘게 거래가 는 종목')}${F(3,'20일 동안 는 거래가 아직 이어지는 종목')}${F(4,'20일 동안 늘었다가 최근 닷새 식은 종목')}${F(5,'거래가 늘었고 20일 횡보 폭이 10%도 안 되는 종목')}${F(6,'거래가 늘었고 20일 횡보 폭이 25%를 넘는 종목')}</tbody></table>
+    <h3>조심할 점</h3><ul class="how"><li><b>급등할 만한 종목은 급락도 잦습니다.</b> 목록 종목의 ${Math.round(G.drop)}%는 한 달 안에 15% 넘게 떨어진 적이 있습니다(아무 종목 ${Math.round(G.dropAll)}%).</li>
+    <li><b>세력을 직접 본 것이 아닙니다.</b> 누가 사고팔았는지는 알 수 없고, 거래와 주가에 남은 모습만 봅니다. 뉴스나 실적 때문에 거래가 는 종목도 섞입니다.</li>
+    <li><b>앞으로는 이보다 낮을 수 있습니다.</b> 과거에 맞았다고 앞으로도 맞는다는 보장은 없습니다. ‘지난 목록의 결과’에서 계속 확인할 수 있습니다.</li></ul>`;return}
+  const runs=Object.fromEntries(L_.runs.map(r=>[r.c,r])),fresh=N.d>L_.live,rise=L_.runs.filter(r=>r.d>=L_.live&&r.hit&&r.hit===r.n),next=N.list.slice(N.cut);
+  const row=([c,p,s,x,,,b],i)=>{const o=by(c),t=marks(x),r=runs[c],q=r&&r.d===N.d;return`<li><span>${i+1}</span><div>${name(o)}${q&&fresh?' <b class="tag">새로</b>':''}<p>${t.money>=1.5?`거래대금 ${times(t.money)}`:`20일 거래량 ${times(t.volume)}`}${t.days>1?`, ${t.days}일째`:''}, 20일 주가 ${pc(t.r20,'%',1)}${r&&!q&&r.hi!=null?`<br>${md(r.d)} 포착, 그 뒤 최고 ${whole(r.hi)}`:''}</p></div><div class="since"><span><b>${s}점</b></span><span>가능성 ${odds(p)}</span></div>${o.c.length?tradeBox(o,b):''}</li>`};
+  const WHY={up:'주가가 올라서',down:'주가가 내려서',calm:'거래가 줄어서',low:'가능성이 낮아져서',small:'회사 크기나 거래대금이 기준 아래로 줄어서',stop:'거래가 없어서'},gone=Object.entries(WHY).map(([k,t])=>[t,Object.keys(N.out).filter(c=>N.out[c]===k)]).filter(x=>x[1].length);
+  el.innerHTML=`${tabs}<p class="verdict">${N.cut?`매집 신호가 잡힌 ${n0(N.n)}종목 가운데 ${n0(N.cut)}종목의 급등 가능성이 기준선 ${N.line}%를 넘었습니다.`:`급등 가능성이 기준선 ${N.line}%를 넘은 종목이 없습니다.`}</p>
+  <p class="note">${md(N.d)} 종가로 계산했습니다. 가능성은 과거에 모습이 비슷했던 종목이 실제로 급등한 비율입니다. 요즘 아무 종목이나 고르면 ${Math.round(N.usual)}%쯤입니다.</p>
+  ${N.cut?`<ol class="pl">${N.list.slice(0,N.cut).map(row).join('')}</ol>`:''}${next.length?`<h3>기준선에 못 미친 다음 순위</h3><ol class="pl">${next.map((x,i)=>row(x,i+N.cut)).join('')}</ol>`:''}
+  <p class="note" style="margin-top:12px">그림은 최근 60거래일의 종가(선)와 거래대금(막대)이고, 거래대금이 평소의 1.5배를 넘은 날을 색칠했습니다. 종목을 누르면 어떤 흔적이 잡혔는지 자세히 볼 수 있습니다.</p>
+  ${rise.length?`<h3>목록에 있던 종목의 급등</h3><p class="note">${md(N.d)}에 30%를 넘었습니다. ${rise.map(r=>`${name(by(r.c,r.name))} (${md(r.d)} 포착, ${r.hit}거래일째, 최고 ${whole(r.hi)})`).join(', ')}</p>`:''}
+  ${gone.length?`<h3>전날 목록에서 빠진 종목</h3><table class="log"><tbody>${gone.map(([t,cs])=>`<tr><td>${t}</td><td>${cs.map(c=>name(by(c))).join(', ')}</td></tr>`).join('')}</tbody></table>`:''}`;
 }
 const VIEW={list,picks:pickView,flow:flowView,sectors:sectorView,compare:compareView,today:todayView};
 const paint=()=>{if(D)VIEW[view]()};
@@ -715,11 +700,12 @@ const addCmp=c=>{toggleCmp(c);$('cq').value='';$('hits').hidden=true;compareView
 $('cq').oninput=hits;$('cq').onkeydown=e=>{if(e.key==='Enter'){const r=hits();if(r[0])addCmp(r[0].code)}else if(e.key==='Escape')$('hits').hidden=true};
 $('hits').onclick=e=>{const b=e.target.closest('[data-a]');if(b)addCmp(b.dataset.a)};
 addEventListener('pointerdown',e=>{if(!$('find').contains(e.target))$('hits').hidden=true});
-const hover=e=>{const h=e.target.closest?.('.heat[data-h]'),t=$('htip'),m=e.target.closest?.('#map [data-i]');
+const hover=e=>{const h=e.target.closest?.('.heat[data-h],.vol'),t=$('htip'),m=e.target.closest?.('#map [data-i]');
   if(m){t.innerHTML=sectorView.info[m.dataset.i];t.hidden=false;t.style.left=Math.max(4,Math.min(innerWidth-t.offsetWidth-4,e.clientX+14))+'px';t.style.top=Math.max(4,Math.min(innerHeight-t.offsetHeight-4,e.clientY+14))+'px';return}
   if(!h){t.hidden=true;return}
   const o=A.find(a=>a.code===h.dataset.h),[a,z]=h.dataset.r?h.dataset.r.split(',').map(Number):range(),b=h.getBoundingClientRect(),i=Math.max(a,Math.min(z,a+Math.floor((e.clientX-b.left)/b.width*(z-a+1)))),v=beat(o,i);
-  t.innerHTML=`${D.dates[i]}<br>`+(v==null?'시세 없음':`<b class="${cl(v)}">${pc(v,'%p')}</b> ${BN[bench(o)]} 대비<br>${esc(o.name)} ${pc(chg(o.c,i))}, ${BN[bench(o)]} ${pc(chg(D[bench(o)],i))}`);
+  const day=h.matches('.vol')&&L_.now.list.find(x=>x[0]===o.code)[6],q=day&&day[1][i-a];
+  t.innerHTML=`${D.dates[i]}<br>`+(day?`종가 <b>${o.c[i]==null?'없음':n0(o.c[i])+'원'}</b><br>거래대금 <b>${q?won(q):'없음'}</b>${q?` (평소의 ${times(q/day[0])})`:''}`:v==null?'시세 없음':`<b class="${cl(v)}">${pc(v,'%p')}</b> ${BN[bench(o)]} 대비<br>${esc(o.name)} ${pc(chg(o.c,i))}, ${BN[bench(o)]} ${pc(chg(D[bench(o)],i))}`);
   t.hidden=false;t.style.left=Math.max(4,Math.min(innerWidth-t.offsetWidth-4,e.clientX-t.offsetWidth/2))+'px';t.style.top=(b.top-t.offsetHeight-6<4?b.bottom+6:b.top-t.offsetHeight-6)+'px'};
 addEventListener('pointermove',hover);addEventListener('pointerdown',hover);addEventListener('scroll',()=>{$('htip').hidden=true},true);
 addEventListener('resize',()=>{if(innerWidth!==rw){rw=innerWidth;document.body.classList.toggle('lock',!wide()&&$('detail').classList.contains('open'));if(wide()&&!sel&&R[0]){sel=R[0].code;paint();detail()}else{charts();if(view==='sectors')sectorView();if(view==='compare')cmpDraw();if(view==='picks')pickDraw();if(view==='flow')flowDraw()}}});
