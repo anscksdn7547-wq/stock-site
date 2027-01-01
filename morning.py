@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""사고팔 종목이 있는 날 아침, 장이 열리기 한 시간 전에 텔레그램으로 다시 알린다 (GitHub Actions에서 실행, 추가 설치 불필요)
+"""추세 후보찾기나 세력찾기에 사고팔 종목이 있는 날 아침, 장이 열리기 한 시간 전에 텔레그램으로 다시 알린다 (GitHub Actions에서 실행, 추가 설치 불필요)
 
 GitHub의 예약 실행은 몇 시간씩 늦거나 건너뛰어 아침 시각에 맞출 수 없다. 그래서 저녁 알림을 보내자마자 시작해 아침까지 이어 간다.
 작업 하나는 6시간까지만 돌 수 있어, 많이 남았으면 저장소 설정의 환경 wait에 걸어 둔 시간만큼 쉬었다가 처음부터 다시 시작한다.
@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 
 import notify as n
@@ -67,8 +68,18 @@ def load(name):
 
 
 def due(now):
-    """(다음에 장이 열리는 때, 순위). 다음 아침에 알릴 것이 없으면 까닭을 적고 None"""
-    at, site, picks = upcoming(now), load("version.json"), load("picks.json")
+    """(다음에 장이 열리는 때, 추세 후보찾기, 세력찾기, 시세). 계산이 늦은 쪽은 None. 다음 아침에 알릴 것이 없으면 까닭을 적고 None"""
+    at, site, data = upcoming(now), load("version.json"), load("data.json")
+
+    def last(name):  # 지난 순위로 보내면 이미 사고판 것을 또 사고팔게 되므로 마지막 날의 순위만 쓴다
+        try:
+            p = load(name)
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            return None
+        return p if p["now"]["d"] == site["last"] else None
+    lists = [last("picks.json"), last("flow.json")]
     before = at.date() - dt.timedelta(1)
     while closed(before):
         before -= dt.timedelta(1)
@@ -76,38 +87,50 @@ def due(now):
         sent = n.read(STATE)["sent"]
     except (OSError, ValueError, KeyError):
         sent = ""
-    if site["provisional"] or (site["settled"] or "") < str(before) or picks["now"]["d"] != site["last"]:
-        why = f"{before} 종가로 정한 순위가 아직 없습니다"  # 지난 순위로 보내면 이미 사고판 것을 또 사고팔게 된다
-    elif not any(picks["now"][k]["in"] or picks["now"][k]["out"] for k, _ in n.SEG):
+    if site["provisional"] or (site["settled"] or "") < str(before) or not any(lists):
+        why = f"{before} 종가로 정한 순위가 아직 없습니다"
+    elif not any(q["in"] or sells(q, data) for _, q, *_ in n.boards(*lists)):
         why = "사고팔 종목이 없습니다"
     elif sent == str(at.date()) and not TEST:
         why = "이미 보냈습니다"
     else:
-        return at, picks
+        return at, *lists, data
     print(f"아침 알림 {at:%m-%d %H:%M} 개장: {why}")
 
 
-def message(picks, data, at):
-    now, day = picks["now"], f"{at.month}/{at.day}({'월화수목금토일'[at.weekday()]})"
-    t = data["dates"].index(now["d"])
+def sells(q, data):
+    """오늘 아침에 팔 수 있는 종목. 거래가 멈춘 종목은 뺀다"""
+    halted = n.stuck(data)
+    return [c for c in q["out"] if not halted(c)]
+
+
+def message(at, picks, flow, data):
+    table, day = n.boards(picks, flow), f"{at.month}/{at.day}({'월화수목금토일'[at.weekday()]})"
+    t = data["dates"].index((picks or flow)["now"]["d"])
     info = {s[0]: (html.escape(s[1], quote=False), s[14][t]) for s in data["stocks"]}
-    first, sells = not any(now[k]["at"] for k, _ in n.SEG), any(now[k]["out"] for k, _ in n.SEG)
-    top = f"⏰ <b>{day} 아침에 {'사고팔' if sells else '살'} 종목이 있습니다</b>"
+    name = lambda c: info.get(c, (c, 0))[0]
+    first, sell = all(not q["at"] for _, q, *_ in table), any(sells(q, data) for _, q, *_ in table)
+    top = f"⏰ <b>{day} 아침에 {'사고팔' if sell else '살'} 종목이 있습니다</b>"
     if first:
-        top += f"\n처음 사는 날입니다. 시장마다 1~{picks['n']}위를 같은 금액씩 삽니다."
+        top += f"\n처음 사는 날입니다. {'목록마다 ' if len(table) > 1 else ''}1~5위를 같은 금액씩 삽니다."
     parts = [top]
-    for k, title in n.SEG:
-        rows = [f"<b>매도</b> {info.get(c, (c, 0))[0]}" for c in now[k]["out"]]
-        for c in now[k]["in"]:
-            name, price = info.get(c, (c, 0))
-            rows.append(f"<b>매수</b> {name}" + (f", 종가 {price:,}원" if price else ""))
-        parts.append("\n".join([f"<b>{title}</b>", *(rows or ["사고팔 종목 없음"])]))
+    for title, q, *_ in table:
+        now = sells(q, data)
+        rows = [f"<b>매도</b> {name(c)}" for c in now]
+        rows += [f"<b>매수</b> {name(c)}" + (f", 종가 {price:,}원" if (price := info.get(c, (c, 0))[1]) else "") for c in q["in"]]
+        rows = rows or ["사고팔 종목 없음"]
+        rows += [f"거래정지 {name(c)}: 다시 거래되는 날 아침에 매도" for c in q["out"] if c not in now]
+        parts.append("\n".join([f"<b>{title}</b>", *rows]))
+    parts += [f"<b>{title}</b>\n순위 계산이 늦어져 이번에는 빠졌습니다. 사이트에서 확인해 주세요." for title, p in (("추세 후보찾기", picks), ("세력찾기", flow)) if not p]
+    if both := n.twice(picks, flow, name):
+        parts.append("\n".join(both))
     how = ("한 시간 늦은 오전 10시에 장이 열립니다. 10시 전에" if at.hour == 10 else "오전 8시 30분부터 9시 전까지") + " KRX 시장가로 주문하면 시가에 체결됩니다."
-    if sells:
-        how += " 먼저 팔고, 체결되면 그 돈으로 바로 삽니다."
-        if any(len(now[k]["in"]) > 1 for k, _ in n.SEG):
+    if sell:
+        how += " 먼저 팔고, 체결되면 그 돈으로 같은 목록의 새 종목을 바로 삽니다."
+        if any(len(q["in"]) > 1 for _, q, *_ in table):
             how += " 살 종목이 여럿이면 같은 금액씩 나눕니다."
-    parts.append(f'{how}\n<a href="{SITE}#picks">사이트에서 자세히 보기</a>')
+    links = ", ".join(f'<a href="{SITE}#{k}">{title}</a>' for p, k, title in ((picks, "picks", "추세 후보찾기"), (flow, "flow", "세력찾기")) if p)
+    parts.append(f"{how}\n사이트에서 자세히 보기: {links}")
     if TEST:
         parts.insert(0, f"👀 미리 보기입니다. {day} 오전 {at.hour - LEAD // 60}시에 아래처럼 보내 드립니다.")
     return "\n\n".join(parts)
@@ -143,12 +166,19 @@ def send():
     chat = token and n.reveal(token.group(), n.read(n.STATE).get("to"))
     if not chat:
         return print("::warning::텔레그램이 연결되어 있지 않아 보내지 않습니다")
-    at, picks = found
-    n.call(token.group(), "sendMessage", chat_id=chat, text=message(picks, load("data.json"), at), parse_mode="HTML", link_preview_options={"is_disabled": True})
+    at, picks, flow, data = found
+    try:
+        text = message(at, picks, flow, data)
+    except Exception as e:  # 세력찾기 표에 뜻밖의 값이 있어도 추세 후보찾기는 보낸다
+        if not (picks and flow):
+            raise
+        print(f"::warning::세력찾기를 빼고 보냅니다: {type(e).__name__} {e}")
+        flow, text = None, message(at, picks, None, data)
+    n.call(token.group(), "sendMessage", chat_id=chat, text=text, parse_mode="HTML", link_preview_options={"is_disabled": True})
     if not TEST:
         with open(STATE, "w", encoding="utf-8") as f:
             json.dump({"sent": str(at.date())}, f)
-    print(f"아침 알림 {at:%m-%d %H:%M} 개장: {'미리 보기를 ' if TEST else ''}보냈습니다")
+    print(f"아침 알림 {at:%m-%d %H:%M} 개장: {'미리 보기를 ' if TEST else ''}보냈습니다 ({', '.join(t for t, p in (('추세 후보찾기', picks), ('세력찾기', flow)) if p)})")
 
 
 if __name__ == "__main__":
