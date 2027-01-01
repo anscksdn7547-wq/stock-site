@@ -54,10 +54,10 @@ python3 server.py
   - `daily.json` 과거 성적과 채점 결과. 화면에 나오는 숫자입니다.
   - `seed.json.gz` 1년치 신호를 이어서 계산하기 위한 최근 290거래일 시세
   - `start.json` 기록의 출발점과 편입 명단(2026-12-30)
-- `research/flow_*`, `research/flow.json` 세력찾기 자료
+- `research/flow_study.py` 세력찾기 공식을 만들고 과거로 시험하는 코드 (2000년부터, 상장폐지 종목 포함). 결과 파일은 세 가지입니다.
   - `flow_model.json` 공식의 숫자(결정 나무 네 묶음, 모두 600그루). `flow.py`가 그대로 씁니다.
   - `flow.json` 과거 성적과 지표별 검증 결과. 화면에 나오는 숫자입니다.
-  - `flow_seed.json.gz` 사이트가 시세를 받기 전의 날과 온전히 받지 못한 날의 전 종목 시세
+  - `flow_seed.json.gz` 사이트가 시세를 받기 전의 날과 온전히 받지 못한 날의 전 종목 시세. `--seed`를 붙여 실행했을 때만 새로 만듭니다.
 - `research/backtest.py` 위험 신호의 과거 성적 → `research/history.json`
 - `notify.py` 살 종목과 팔 종목, 1~5위를 텔레그램으로 보내기
 - `morning.py` 사고팔 종목이 있는 날 아침에 한 번 더 알리기, 휴장일 목록
@@ -77,3 +77,5 @@ python3 server.py
 ## 공식을 새로 배우기
 
 추세 후보찾기 공식은 해마다 1월에 그 전 자료까지 넣어 새로 배우는 것을 전제로 시험했습니다. `research/daily.py` 맨 위의 설명대로 자료를 받고 `LAST`를 지난해로 바꿔 실행한 뒤, 바뀐 `model.json`과 `daily.json`만 올리면 됩니다. 기록은 그대로 이어집니다. 3년 동안 새로 배우지 않으면 코스피200은 한 해 평균이 4%p쯤 낮아졌고 코스닥150은 비슷했습니다.
+
+세력찾기 공식은 두 해마다 1월에 새로 배우는 것을 전제로 시험했습니다. 지금 공식은 2026년까지의 자료로 배웠으므로 다음은 2029년 1월입니다. `research/flow_study.py`를 같은 방법으로 실행하고, 바뀐 `flow_model.json`과 `flow.json`을 올리면 됩니다.
