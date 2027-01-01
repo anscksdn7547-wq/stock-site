@@ -402,7 +402,7 @@ def build():
     except Exception as e:  # 후보 계산이 실패해도 시세는 갱신한다
         print(f"::warning::추세 후보찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     try:
-        found = flow.update(data, daily)
+        found = flow.update(data, daily, index)
     except Exception as e:
         print(f"::warning::세력찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:

@@ -1,16 +1,14 @@
-"""세력찾기: 거래량과 거래대금이 며칠째 느는데 주가는 아직 급등하지 않은 종목을 찾아, 급등할 가능성이 높은 순서로 날마다 적는다
+"""세력찾기: 코스피·코스닥 모든 보통주의 거래량, 거래대금, 하루의 시가·고가·저가·종가만으로 날마다 다섯 종목을 고른다
 
-- 매집 신호: 시가총액 500억 원, 20일 평균 거래대금 5억 원이 넘는 종목 가운데 거래가 며칠째 늘었고(rising) 주가는 아직 급등하지 않은 것(quiet)
-- 급등: 목록에 오른 다음 거래일 시가에서 20거래일 안에 한 번이라도 30% 넘게 오른 것
-- 가능성: 종목마다 161가지(거래량과 거래대금이 는 모양, OBV, CLV, VWAP·AVWAP, 횡보 폭, 지난 급등, 함께 움직이는 종목 등)를 재서 그날 살핀 종목 안의
-  순위(0~250)로 바꾸고, 과거에서 배운 결정 나무로 점수를 매긴다. 거기에 시장이 요즘 얼마나 들썩이는지를 더해, 과거에 그런 종목이 급등한 비율로 바꾼다
-- 가능성이 기준선(15%, 시장이 들썩여 아무 종목의 가능성도 높은 때에는 그 1.2배)을 넘는 종목은 모두 적는다. 열 종목이 안 되면 그다음으로 높은 종목으로 열까지 채운다
-- record/flow.json: 날마다의 목록과, 목록에 오른 종목이 그 뒤 급등했는지 (records 브랜치). 한 번 남긴 목록은 고치지 않는다
-- site/flow.json: 화면과 텔레그램에 쓸 내용
-점수의 숫자는 research/flow_model.json, 과거 결과는 research/flow.json 에 있다. 만들고 검증한 과정은 research/flow_study.py
+- 종목마다 104가지를 잰다(거래량이 늘고 준 정도, OBV, CLV와 자금 흐름, 평균 매수 단가 VWAP·AVWAP, 횡보 폭, 1년 위치 등). 그날 살핀 종목 안의
+  순위(0~250)로 바꾸고, 과거에서 배운 결정 나무 네 묶음으로 점수를 매긴다
+- 시가총액 1,000억 원, 20일 평균 거래대금 10억 원 이상인 종목의 점수 순위가 1~5위면 다음 거래일 시가에 사고, 100위 밖으로 밀리면 다음 거래일 시가에 판다
+- 주가는 횡보하는데 거래량이 느는 종목도 따로 찾아 점수 순으로 보여준다
+- record/flow.json: 날마다 사고판 종목과 성적 (records 브랜치). 한 번 남긴 날은 고치지 않는다
+- site/flow.json: 화면에 보여줄 요약
+공식의 숫자는 research/flow_model.json, 과거 성적은 research/flow.json 에 있다. 만들고 검증한 과정은 research/flow_study.py
 """
 import bisect
-import heapq
 import math
 import os
 import statistics as st
@@ -18,19 +16,19 @@ import sys
 from array import array
 from itertools import accumulate
 
-from picks import RESEARCH, HERE, caution, dot, num, read, write
+from picks import RESEARCH, HERE, caution, num, read, write
 
 RECORD = os.path.join(HERE, "record", "flow.json")
 OUT = os.path.join(HERE, "site", "flow.json")
-VER = 2  # 기록의 방식 번호
-START = "2026-12-30"  # 이날 종가로 처음 목록을 만들었다
-WINDOW = 271  # 신호를 재는 데 필요한 거래일 수
+VER = 1  # 기록의 방식 번호
+START = "2026-12-30"  # 이날 종가로 처음 순위를 매기고 다음 거래일부터 사고판다
+WINDOW = 251  # 신호를 재는 데 필요한 거래일 수
 
 
 class Tape:
     """전 종목의 하루 시세. 사이트가 시세를 받기 전의 날과 온전히 받지 못한 날은 연구 자료(seed)로 채운다"""
 
-    def __init__(self, data, daily, seed):
+    def __init__(self, data, daily, seed, index):
         site = data["dates"]
         early = site[0] <= seed["next"]  # 사이트 시세와 빈틈없이 이어질 때만 그 앞의 날을 쓴다
         self.days = sorted({*site, *(d for d in seed["days"] if early or d >= site[0])})
@@ -39,11 +37,11 @@ class Tape:
         self.old = [(k, self.at[d]) for k, d in enumerate(seed["days"]) if d in self.at]
         odd, filled = {*data["partial"], *data["restored"]}, {t for _, t in self.old}
         self.new = [(t, i) for t, i in sorted(self.site.items()) if t not in filled]
-        # 시세가 온전한 날인지. 온전하지 않은 날에는 목록을 만들지 않는다
+        # 시세가 온전한 날인지. 온전하지 않은 날에는 순위를 매기지도, 사고팔지도 않는다
         self.whole = [t not in self.site or bool(daily[self.site[t]]) and (t in filled or d not in odd) for t, d in enumerate(self.days)]
         # 거래량까지 아는 날의 수. 장중에 받은 날은 종목의 잘못이 아니므로 기간을 셀 때 빼놓는다
         self.tick = list(accumulate(int(w or t in filled) for t, w in enumerate(self.whole)))
-        self.daily, self.seed, self.unit, self.memo = daily, seed["rows"], seed["unit"], {}
+        self.daily, self.seed, self.unit, self.index, self.memo = daily, seed["rows"], seed["unit"], index, {}
 
     def rows(self, c):
         """[(날, 시가, 고가, 저가, 종가, 기준가, 거래량, 거래대금, 시가총액)]. 모르는 값은 None"""
@@ -67,7 +65,7 @@ class Tape:
 
     def stock(self, c):
         """거래가 있었던 날의 {D 날, K 그날까지의 날수, O H L C 기준가로 이어 붙인 가격, V A M}과
-        모든 날의 {날: (종가/기준가, 거래량)}"""
+        모든 날의 {날: (시가/기준가, 종가/기준가, 거래가 있었는지, 하루 종일 한 가격이었는지)}"""
         if c in self.memo:
             return self.memo[c]
         s, path, adj, last = {k: [] for k in "DKOHLCVAM"}, {}, None, None
@@ -79,7 +77,7 @@ class Tape:
             adj, last = adj * g if adj else close, close
             o = o if o > 0 else close
             h, l = max(h if h > 0 else close, o, close), min(l if l > 0 else close, o, close)
-            path[t] = g, v or 0
+            path[t] = g * o / close, g, bool(v), h <= l
             if v and a:
                 k = adj / close
                 for key, x in zip("DKOHLCVAM", (t, self.tick[t], o * k, h * k, l * k, adj, v / k, a, m)):
@@ -87,9 +85,17 @@ class Tape:
         self.memo[c] = s, path
         return self.memo[c]
 
+    def bench(self, k, t, part):
+        """지수가 t일에 몇 배가 됐는지. day 전날 종가→종가, open 전날 종가→시가, rest 시가→종가"""
+        x, y = (self.index[k].get(self.days[i], (0, 0)) for i in (t - 1, t))
+        if not (x[1] and y[1]):
+            return 1
+        gap = (y[0] or x[1]) / x[1]  # 시가를 모르면 전날 종가로 본다
+        return {"day": y[1] / x[1], "open": gap, "rest": y[1] / x[1] / gap}[part]
+
 
 def measure(s, n):
-    """앞에서부터 n개의 거래일로 잰 신호 150가지. 연구에 쓴 계산과 같다"""
+    """앞에서부터 n개의 거래일로 잰 신호 104가지. 연구에 쓴 계산과 같다"""
     K, O, H, L, C, V, A, M = (s[k][max(0, n - WINDOW):n] for k in "KOHLCVAM")
     n = len(C)
     i, c, w0 = n - 1, C[-1], min(250, n)
@@ -197,62 +203,6 @@ def measure(s, n):
     f["on20"] = sum(o / p - 1 for o, p in zip(O[-20:], P[-20:]))
     f["in20"] = sum(a / o - 1 for o, a in zip(O[-20:], C[-20:]))
     f["lcap"] = log(M[i])
-
-    # 여기부터는 며칠짜리 매집과 지난 급등을 더 자세히 재는 신호
-    amt = lambda a, b=0: (sa_[n - b] - sa_[n - a - b]) / a  # b일 전까지 a일 평균 거래대금
-    f["a1_20"], f["v1_5"] = log(A[i] / amt(20, 1)), log(V[i] / vol(5, 1))
-    for a, b in ((3, 20), (5, 20), (5, 60), (10, 60), (5, 5)):
-        f[f"a{a}_{b}"] = log(amt(a) / amt(b, a))
-    f["v5_5"] = log(vol(5) / vol(5, 5))
-    for key, a in (("vsl5", V), ("asl5", A)):
-        v = [log(max(q, 1.)) for q in a[-5:]]
-        f[key] = sum((j - 2) * q for j, q in enumerate(v)) / 10
-    f["inc5"] = sum(a > b for a, b in zip(V[-5:], V[-6:-1]))
-    f["min3_20"], f["min5_20"] = (log(max(lo(V, k), 1.) / vol(20, k)) for k in (3, 5))
-
-    def days(level):
-        """거래량이 level을 넘은 날이 오늘까지 며칠째인지. 하루쯤 쉰 것은 봐준다"""
-        k = miss = 0
-        for q in reversed(V[-60:]):
-            k, miss = (k + 1, 0) if q > level else (k, miss + 1)
-            if miss > 1:
-                break
-        return k
-    usual = vol(60, 20)
-    f["run13"], f["run20"] = days(1.3 * usual), days(2 * usual)
-    f["box5"], f["max5"], f["max10"] = hi(H, 5) / lo(L, 5) - 1, hi(r, 5), hi(r, 10)
-    f["hi20"], f["hi120"] = (c / max(C[max(i - k, 0):i]) - 1 for k in (20, 120))
-    for k in (5, 10):
-        up, dn = (sum(v for v, q in zip(V[-k:], sign[-k:]) if q == x) for x in (1, -1))
-        f[f"ud{k}"] = log((up + m20) / (dn + m20))
-    jv = last(V, 20, max)
-    f["vw10"], f["avv20"], f["dsv20"] = above(i - 9), above(jv), i - jv
-    f["turn5"], f["turn1"] = log(max(mean(turn, 5), 1e-7)), log(max(turn[i], 1e-7))
-    first = lambda a, k=250: next((j for j, q in enumerate(reversed(a[-k:])) if q), None)  # 뒤에서부터 처음 참인 것이 며칠 전인지
-    run = first([q != sign[i] for q in sign])
-    f["upd"] = sign[i] * (n if run is None else run)
-    far = first([abs(q / c - 1) > .15 for q in C[max(i - 249, 0):i]])
-    f["base15"] = min(i, 249) if far is None else far  # 지금 값의 위아래 15% 안에 며칠째 머무는지
-    leap = [C[j] / C[j - 20] - 1 >= .30 for j in range(max(20, i - 249), n)]  # 한 달 사이 30% 넘게 오른 날
-    for key, a in (("dsbig", [q >= .10 for q in r[-w0:]]), ("dssur", leap)):
-        k = first(a)
-        f[key] = 250 if k is None else k
-    f["nsur"] = sum(leap)
-    f["tr1"], f["trx"] = tr[i], log(max(tr[i], 1e-4) / max(sum(tr[-21:-1]) / 20, 1e-4))
-    f["gap1"], f["body1"], f["atr20"] = O[i] / C[i - 1] - 1, c / O[i] - 1, mean(tr, 20)
-    sc, sq = [0, *accumulate(C)], [0, *accumulate(q * q for q in C)]
-
-    def band(j):
-        """볼린저 밴드의 폭"""
-        m = (sc[j + 1] - sc[j - 19]) / 20
-        return 4 * math.sqrt(max(0., (sq[j + 1] - sq[j - 19]) / 20 - m * m)) / m
-    bw = [band(j) for j in range(max(i - 119, 19), n)]
-    f["bbw"], f["bbr"] = bw[-1], log(max(bw[-1], 1e-4) / max(min(bw), 1e-4))
-    f["soak10"] = sum(V[j] >= 1.5 * (sv_[j] - sv_[j - 20]) / 20 and abs(r[j]) < .03 for j in range(i - 9, n))
-    f["stair"] = sum(amt(5, k) > amt(5, k + 5) for k in (0, 5, 10))  # 5일마다 평균 거래대금이 늘어 온 횟수
-    f["clv3"], f["cmf3"], f["obv3"] = mean(clv, 3), flow(cv_, 3), flow(sv, 3)
-    f["newv60"] = log(max(hi(V, 5), 1.) / max(max(V[i - 60:i - 4]), 1.))
-    f["pv10"] = f["v10_60"] - log(max(f["box10"], .01))
     return f
 
 
@@ -267,47 +217,7 @@ def scan(tape, t):
         n = bisect.bisect_right(s["D"], t)
         if n < 126 or s["D"][n - 1] != t or tape.tick[t] - s["K"][n - 121] > 132 or sum(s["A"][n - 20:n]) / 20 < 3e8:
             continue
-        out[c] = measure(s, n) | {"lpx": math.log(num(r["Close"])), "kq": int(r["MarketId"] == "KSQ")}
-    return out
-
-
-def pack(tape, t, codes):
-    """함께 움직이는 종목. 지난 120거래일의 하루하루 등락(시장 평균을 뺀 것)이 가장 비슷한 열 종목이 요즘 얼마나 올랐는지.
-    {종목: (신호 9가지, [(닮은 정도, 종목)])}"""
-    move, vol = {}, {}
-    for c, r in tape.daily[tape.site[t]].items():
-        if c[-1] != "0" or r["MarketId"] not in ("STK", "KSQ") or caution(r):
-            continue
-        path = tape.stock(c)[1]
-        g = [path.get(k, (None, 0)) for k in range(t - 119, t + 1)]
-        v = [None if a is None or abs(a - 1) > .31 else a - 1 for a, _ in g]
-        if sum(x is not None for x in v) >= 100 and sum(b > 0 for _, b in g) >= 100:
-            move[c] = [x or 0. for x in v]
-            vol[c] = math.log((sum(b for _, b in g[-5:]) / 5 + 1) / (sum(b for _, b in g[-65:-5]) / 60 + 1))
-    mid = [sum(day) / len(move) for day in zip(*move.values())]
-    lead, shape = {}, {}
-    for c, v in move.items():
-        gap = [x - m for x, m in zip(v, mid)]
-        lead[c] = gap[-1], sum(gap[-5:]), sum(gap[-20:]), sum(x >= .10 for x in v[-5:]), vol[c], max(v[-5:])
-        gap = [min(max(x, -.15), .15) for x in gap]
-        m = sum(gap) / 120
-        size = math.sqrt(sum((x - m) ** 2 for x in gap)) + 1e-9
-        shape[c] = [(x - m) / size for x in gap]
-    out = {}
-    for c in codes:
-        if c not in shape:
-            continue
-        own, best = shape[c], []
-        for o, other in shape.items():
-            q = dot(own, other)
-            if len(best) < 11:
-                heapq.heappush(best, (q, o))
-            elif q > best[0][0]:
-                heapq.heapreplace(best, (q, o))
-        best = [x for x in sorted(best, reverse=True) if x[1] != c][:10]
-        r1, r5, r20, big, v5, mx = zip(*(lead[o] for _, o in best))
-        out[c] = {"pr1": sum(r1) / 10, "pr5": sum(r5) / 10, "pr20": sum(r20) / 10, "pbig5": sum(big) / 10, "pcor": sum(q for q, _ in best) / 10,
-                  "ppair": best[0][0], "pv5": sum(v5) / 10, "pmx5": max(mx), "pown5": sum(r5) / 10 - lead[c][1]}, best
+        out[c] = measure(s, n)
     return out
 
 
@@ -349,118 +259,125 @@ def score(X, model):
     return [q / sd for q in total], [[(q - z) / sd for q, z in zip(v, mid)] for v in part]
 
 
-def rising(f):
-    """거래가 며칠째 늘었나: 5일 평균 거래대금이 그 앞 60일 평균의 1.5배를 넘고 닷새 중 사흘 넘게 거래량이 평소의 1.5배를 넘었거나,
-    20일 평균 거래량이 그 앞 100일 평균의 1.5배를 넘은 채 아직 식지 않은 것"""
-    return f["a5_60"] > math.log(1.5) and f["nv5"] >= 3 or f["v20_120"] > math.log(1.5) and f["a5_60"] > math.log(1.2)
+def calm(f):
+    """횡보: 20거래일 동안 가장 높은 값과 낮은 값의 차이가 20% 안이고, 20거래일 전과의 차이가 8% 안"""
+    return f["box20"] <= .20 and abs(f["r20"]) <= .08
 
 
-def quiet(f):
-    """주가는 아직 급등하지 않았나: 5거래일 동안 -5~+10%, 그 사이 하루에 12% 넘게 오른 날이 없고, 20거래일 동안 -15~+20%"""
-    return -.05 < f["r5"] < .10 and f["max5"] < .12 and -.15 < f["r20"] < .20
+def busy(f):
+    """거래량 증가: 최근 5일 평균이 그 앞 60일 평균의 1.5배를 넘음"""
+    return f["v5_60"] > math.log(1.5)
 
 
 def trace(f):
-    """화면에 보여줄 흔적. 이름은 TRACE"""
+    """화면에 보여줄 흔적 [20일 폭, 20일 등락, 5일 거래량 배수, 1년 최고 종가 대비, 1년 최저 종가 대비, 거래량만 는 날, 10% 넘게 오른 날, 60일 OBV, 60일 자금 흐름, 1년 최고가부터의 평균 단가 대비, 20일 평균 거래대금(억)]"""
     p = lambda k: round(100 * f[k], 1)
-    x = lambda k: round(math.exp(f[k]), 2)
-    return [x("a5_60"), x("v20_120"), f["run13"], p("r5"), p("r20"), p("box20"), p("obv20"), p("clv20"), p("avv60"), p("hi250"), p("lo250"), f["nbig250"], round(x("lamt20") / 1e8, 1)]
+    return [p("box20"), p("r20"), round(math.exp(f["v5_60"]), 2), p("hi250"), p("lo250"), f["abs60"], f["nbig250"], p("obv60"), p("cmf60"), p("avh250"), round(math.exp(f["lamt20"]) / 1e8, 1)]
 
 
-# 5일 거래대금 배수, 20일 거래량 배수, 거래량이 평소의 1.3배를 넘은 지 며칠째, 5일 등락, 20일 등락, 20일 폭, 20일 OBV(거래량 대비 %), 20일 CLV 평균(%),
-# 두 달 사이 거래량이 가장 많던 날부터의 평균 단가 대비, 1년 최고 종가 대비, 1년 최저 종가 대비, 1년 동안 10% 넘게 오른 날, 20일 평균 거래대금(억 원)
-TRACE = "money volume days r5 r20 box obv clv avwap high low big amount".split()
-
-
-def bars(s, t):
-    """화면에 그릴 하루 거래대금(억 원): [평소(20거래일 전까지 60거래일 평균), 최근 60거래일의 하루하루]. 거래가 없었거나 모르는 날은 None"""
-    n, unit = bisect.bisect_right(s["D"], t), lambda x: x and round(x / 1e8, None if x > 1e9 else 1)
-    day = dict(zip(s["D"][:n], s["A"]))
-    return [unit(sum(s["A"][n - 80:n - 20]) / 60), [unit(day.get(k)) for k in range(t - 59, t + 1)]]
-
-
-def why(f, tape, c, t):
-    """어제 목록에 있던 종목이 빠진 까닭"""
-    if c not in f:
-        s = tape.stock(c)[0]["D"]
-        return "stop" if not s or s[bisect.bisect_right(s, t) - 1] != t else "small"  # 거래가 없었거나, 회사 크기나 거래대금이 기준 아래로 줄었다
-    f = f[c]
-    return "up" if f["r5"] >= .10 or f["max5"] >= .12 or f["r20"] >= .20 else "down" if f["r5"] <= -.05 or f["r20"] <= -.15 else "calm" if not rising(f) else "low"
-
-
-def look(tape, t, model, was=()):
-    """t일 종가로 만든 목록. was: 하루 전 목록의 종목"""
+def look(tape, t, model, was, held):
+    """t일 종가로 매긴 순위표. was: 하루 전 순위, held: 담고 있는 종목"""
     f, rule = scan(tape, t), model["rule"]
     if len(f) < 300:
         raise RuntimeError(f"살펴본 종목이 너무 적습니다: {len(f)}")
-    codes, kin = list(f), pack(tape, t, f)
-    for c in codes:
-        f[c] |= kin[c][0] if c in kin else dict.fromkeys(("pr1", "pr5", "pr20", "pbig5", "pcor", "ppair", "pv5", "pmx5", "pown5"))
+    codes = list(f)
     X = list(zip(*(place([f[c][k] for c in codes]) for k in model["names"])))
-    total, part = score(X, model)
-    main = [i for i, c in enumerate(codes) if f[c]["lcap"] > math.log(rule["cap"]) and f[c]["lamt20"] > math.log(rule["amount"])]
-    # 시장이 요즘 얼마나 들썩이는지: 하루에 움직이는 폭의 평균과, 한 달 사이 30% 넘게 오른 종목의 비율
-    swing, hot = sum(f[codes[i]]["atr20"] for i in main) / len(main), sum(f[codes[i]]["r20"] >= .30 for i in main) / len(main)
-    mood = math.log(max(swing, 1e-4)), math.log(hot + .01)
-    odds = lambda w, *x: 100 / (1 + math.exp(-sum(a * b for a, b in zip(w, (1, *x)))))
-    usual, whole = odds(model["usual"], *mood), lambda x: math.floor(x + .5)
-    line = max(rule["line"], whole(rule["edge"] * usual))
-    found = sorted((i for i in main if rising(f[codes[i]]) and quiet(f[codes[i]])), key=lambda i: (-total[i], codes[i]))
-    chance = [odds(model["chance"], total[i], *mood) for i in found]
-    cut = sum(p >= line for p in chance)
-    # [종목, 가능성(%), 점수(그날 살핀 종목의 평균이 50점, 표준편차가 10점), 흔적, 주제별 점수, 함께 움직이는 종목 가운데 닷새 안에 하루 10% 넘게 오른 것, 거래대금]
-    show = [[c, math.floor(10 * p) / 10, 50 + whole(10 * total[i]), trace(f[c]), [round(q, 2) for q in part[i]],
-             [[o, round(100 * f[o]["r5"], 1)] for _, o in kin.get(c, (0, ()))[1] if o in f and f[o]["max5"] >= .10][:3], bars(tape.stock(c)[0], t)]
-            for i, p in list(zip(found, chance))[:max(cut, rule["least"])] for c in [codes[i]]]
-    on = {x[0] for x in show}
-    return {"seen": len(codes), "main": len(main), "n": len(found), "cut": cut, "line": line, "usual": round(usual, 1), "list": show,
-            "out": {c: why(f, tape, c, t) for c in was if c not in on}}
+    total, why = score(X, model)
+    every = sorted(total)
+    order = sorted((i for i, c in enumerate(codes) if f[c]["lamt20"] >= math.log(rule["amount"]) and f[c]["lcap"] >= math.log(rule["cap"])), key=lambda i: (-total[i], codes[i]))
+    rank = {codes[i]: k + 1 for k, i in enumerate(order)}
+    for i, c in enumerate(codes):  # 담은 뒤에 시가총액이나 거래대금이 기준 아래로 줄어든 종목은 점수만 견준다
+        if c in held and c not in rank:
+            rank[c] = .5 + sum(total[j] > total[i] for j in order)  # 3위와 4위 사이면 3.5
+    above = [bisect.bisect_right(every, q) / len(every) for q in total]  # 점수가 아래에서 몇 %인지
+    flat = sorted((i for i, c in enumerate(codes) if calm(f[c])), key=lambda i: -total[i])
+    brief = lambda a: {codes[i]: [round(100 * above[i], 1), trace(f[codes[i]])] for i in a}
+    show = sorted((i for i, c in enumerate(codes) if rank.get(c, 999) <= 30 or c in held), key=lambda i: rank[codes[i]])
+    return {"seen": len(codes), "n": len(order), "rank": {c: k for c, k in rank.items() if k <= 300 or c in held},
+            "top": {codes[i]: [rank[codes[i]], was.get(codes[i]), round(total[i], 2), [round(q, 2) for q in why[i]], trace(f[codes[i]])] for i in show},
+            # rise: 횡보하면서 거래량이 느는 종목 모두, rest: 거래량은 늘지 않았지만 점수가 위쪽 20%인 횡보 종목
+            "rise": brief(i for i in flat if busy(f[codes[i]])), "rest": brief([i for i in flat if not busy(f[codes[i]]) and above[i] >= .8 and codes[i] in rank][:10])}
 
 
-def follow(run, tape, t, rule):
-    """목록에 오른 다음 거래일 시가에서 그 뒤 얼마나 올랐는지 적는다. 20거래일이 지나면 더 고치지 않는다
-    n 지난 거래일 수, hi 가장 높이 오른 폭, now 마지막 종가, hit 30%를 처음 넘은 것이 며칠째인지"""
-    s, begin = tape.stock(run["c"])[0], tape.at[run["d"]]
-    a, b = bisect.bisect_right(s["D"], begin), bisect.bisect_right(s["D"], min(t, begin + rule["span"]))
-    run["n"] = min(t - begin, rule["span"])
-    if a < b:  # 아직 다음 거래일이 오지 않았거나 거래가 멈춰 있으면 비워 둔다
-        buy, high = s["O"][a], [h / s["O"][a] - 1 for h in s["H"][a:b]]
-        run |= {"hi": round(100 * max(high), 1), "now": round(100 * (s["C"][b - 1] / buy - 1), 1),
-                "hit": next((s["D"][a + k] - begin for k, h in enumerate(high) if h >= rule["goal"]), None)}
+def can(path, t, up):
+    """시가에 사거나(up) 팔 수 있었는지. 상한가로 시작하면 못 사고, 하한가에 묶이면 못 판다"""
+    o, _, traded, one = path.get(t, (1, 1, False, True))
+    return traded and (o - 1 < (.145 if one else .295) if up else not (one and o - 1 < -.14))
 
 
-def advance(rec, data, daily, model, study):
-    """아직 반영하지 않은 거래일을 차례로 계산한 기록을 돌려준다. 갱신을 거른 날이 있으면 빠진 날부터 계산한다
-    runs: 가능성이 기준을 넘어 목록에 처음 오른 날과 그 뒤. 한 종목은 20거래일 동안 한 번만 적는다. 첫날에는 연구에서 지켜보던 것(open)을 이어받는다"""
+def move(b, tape, t, rule):
+    """어제 정한 대로 t일 시가에 사고팔고 종가로 평가한다. 시세가 온전하지 않은 날은 사고팔지 않고 다음 날로 미룬다"""
+    half, v, at, first = rule["cost"] / 2, b["v"], b["at"], not b["v"]
+    path, old = {c: tape.stock(c)[1] for c in {*v, *b["in"]}}, sum(v.values()) + b["cash"]
+
+    def drift(part):
+        for c in v:
+            o, g, *_ = path[c].get(t, (1, 1))
+            k = {"open": o, "day": g, "rest": g / o}[part]
+            v[c] *= k
+            at[c]["g"] *= k
+            at[c]["h"] *= tape.bench(at[c]["m"], t, part)
+    if tape.whole[t]:
+        drift("open")
+        for c in b["out"]:
+            if can(path[c], t, False) or not any(k in path[c] for k in range(t - 9, t + 1)):  # 열흘 동안 시세가 없으면(상장폐지·합병) 마지막 가격에 정리한다
+                b["cash"] += v.pop(c) * (1 - half)
+                a = at.pop(c)
+                b["done"].append({"c": c, "m": a["m"], "d": a["d"], "x": tape.days[t], "r": round((a["g"] * (1 - half) ** 2 - 1) * 100, 2), "i": round((a["h"] - 1) * 100, 2)})
+        for c in b["in"]:
+            g = min(b["cash"], old / rule["n"])  # 전날 종가로 평가한 금액을 다섯으로 나눈 만큼 산다
+            if len(v) < rule["n"] and g > 1e-6 and can(path[c], t, True):
+                v[c], b["cash"] = g * (1 - half), b["cash"] - g
+                at[c] = {"m": "kospi" if tape.daily[tape.site[t]][c]["MarketId"] == "STK" else "kosdaq", "d": tape.days[t], "g": 1, "h": 1}
+        drift("rest")
+        b["in"], b["out"] = [], []
+    else:
+        drift("day")
+    _, nav, *ix = b["nav"][-1]
+    part = "day" if not first else "rest"  # 처음 사는 날은 지수도 시가부터 센다
+    b["nav"].append([tape.days[t], round(nav * (sum(v.values()) + b["cash"]) / old, 4), *(round(x * (tape.bench(k, t, part) if v or not first else 1), 4) for x, k in zip(ix, ("kospi", "kosdaq")))])
+
+
+def decide(b, now, d, rule):
+    """다음 거래일 시가에 사고팔 종목을 정한다. in: 살 종목 뒤에, 시가에 살 수 없을 때 대신 살 다음 순위가 이어진다"""
+    rank, v, n = now["rank"], b["v"], rule["n"]
+    top = sorted((c for c in rank if rank[c] in range(1, n + 1)), key=rank.get)
+    b["out"] = sorted(c for c in v if rank.get(c, 9999) > rule["out"])
+    room = n - len(v) + len(b["out"])
+    b["in"] = [c for c in top if c not in v] if room else []
+    b["log"].append({"d": d, "in": b["in"][:room], "out": b["out"], "top": top, "rise": {c: x[0] for c, x in now["rise"].items()}})
+    worth = sum(v.values()) + b["cash"]
+    # at: 담고 있는 종목의 산 날, 그 뒤의 등락률(종목, 지수), 지금 비중
+    at = {c: [a["d"], round((a["g"] - 1) * 100, 2), round((a["h"] - 1) * 100, 2), round(100 * v[c] / worth, 1)] for c, a in b["at"].items()}
+    return {"d": d, **now, "in": b["in"][:room], "spare": b["in"][room:], "out": b["out"], "at": at}
+
+
+def advance(rec, data, daily, index, model):
+    """아직 반영하지 않은 거래일을 차례로 계산한 기록을 돌려준다. 갱신을 거른 날이 있으면 빠진 날부터 계산한다"""
     if rec.get("v") != VER:
-        rec = {"v": VER, "last": None, "now": {}, "days": [], "runs": study["open"]}
+        rec = {"v": VER, "last": None, "now": {}, "book": {"v": {}, "cash": 100, "in": [], "out": [], "at": {}, "nav": [[START, 100, 100, 100]], "log": [], "done": []}}
     todo = [d for d in data["dates"] if d > (rec["last"] or "") and d >= START]
     if todo:
-        tape, rule = Tape(data, daily, read(os.path.join(RESEARCH, "flow_seed.json.gz"))), model["rule"]
+        tape, b = Tape(data, daily, read(os.path.join(RESEARCH, "flow_seed.json.gz")), index), rec["book"]
         if not tape.whole[tape.at[todo[-1]]]:  # 앞선 날들의 종가도 마지막 날의 기준가로 확인하므로 함께 미룬다
             raise RuntimeError(f"{todo[-1]} 시세가 덜 들어왔습니다")
         for d in todo:
             t = tape.at[d]
+            if rec["last"]:
+                move(b, tape, t, model["rule"])
             if tape.whole[t]:
-                now = look(tape, t, model, [x[0] for x in rec["now"].get("list", ())])
-                rec["now"] = {"d": d, **now}
-                rec["days"].append([d, now["cut"], [x[:2] for x in now["list"]]])
-                busy = {r["c"] for r in rec["runs"] if t - tape.at.get(r["d"], -99) < rule["span"]}
-                rec["runs"] += [{"c": c, "name": daily[tape.site[t]][c]["Name"], "d": d, "p": p} for c, p, *_ in now["list"][:now["cut"]] if c not in busy]
+                rec["now"] = decide(b, look(tape, t, model, rec["now"].get("rank", {}), b["v"]), d, model["rule"])
             rec["last"] = d
-        for run in rec["runs"]:
-            if run.get("n", 0) < rule["span"] and run["d"] in tape.at:
-                follow(run, tape, tape.at[todo[-1]], rule)
     return rec
 
 
-def update(data, daily):
-    """오늘의 목록을 만들고 기록한다. 어느 날 종가로 계산됐는지 돌려준다"""
+def update(data, daily, index):
+    """index: {"kospi"|"kosdaq": {날짜: (시가, 종가)}}. 어느 날 종가로 계산됐는지 돌려준다"""
     load = lambda: read(RECORD) if os.path.exists(RECORD) else {}
-    rec, model, study = load(), *(read(os.path.join(RESEARCH, name)) for name in ("flow_model.json", "flow.json"))
+    rec, model = load(), read(os.path.join(RESEARCH, "flow_model.json"))
     if not data["provisional"]:  # 장중 잠정치로는 계산하지 않는다
         try:
-            rec = advance(rec, data, daily, model, study)
+            rec = advance(rec, data, daily, index, model)
         except Exception as e:  # 하루치를 못 해도 앞서 계산한 내용은 계속 보여주고, 다음 갱신 때 다시 한다
             print(f"::warning::세력찾기 계산을 다음 갱신으로 미룹니다: {type(e).__name__} {e}", file=sys.stderr)
             rec = load()
@@ -468,6 +385,7 @@ def update(data, daily):
         return None
     if rec != load():
         write(RECORD, rec, separators=(",", ":"))
-    write(OUT, {"v": VER, "live": START, "now": rec["now"], "days": rec["days"][-30:], "runs": rec["runs"][-900:], "trace": TRACE, "themes": list(model["themes"]),
-                "rule": model["rule"], "study": {k: v for k, v in study.items() if k != "open"}}, separators=(",", ":"))
+    b, now = rec["book"], {k: v for k, v in rec["now"].items() if k != "rank"}
+    write(OUT, {"v": VER, "now": now, "live": START, "nav": b["nav"], "log": [{k: x[k] for k in ("d", "in", "out", "top")} for x in b["log"][-60:]], "done": b["done"][-300:],
+                "themes": list(model["themes"]), "rule": model["rule"], "study": read(os.path.join(RESEARCH, "flow.json"))}, separators=(",", ":"))
     return rec["now"]["d"]
