@@ -1,7 +1,9 @@
-"""저점돌파 찾기: 크게 떨어져 횡보하던 종목 가운데 평균선이 정배열이고 5일선이 20일선을 막 넘은 종목을 날마다 찾아 점수를 매긴다
+"""저점돌파 찾기: 크게 떨어진 뒤 평균선이 정배열인 채로 한동안 횡보하다가 5일선이 20일선을 막 넘은 종목을 날마다 찾아 점수를 매긴다
 
-- 찾는 모습: 3년 최고 종가보다 30% 넘게 아래, 60거래일 종가의 폭 40% 안, 20일선 > 120일선 > 240일선, 5일선이 20일선을 넘은 지 20거래일 안
-  (5일선이 아직 20일선 아래인 종목은 '기다리는 종목'으로 따로 보여준다)
+- 찾는 모습: 3년 최고 종가보다 30% 넘게 아래, 60거래일 종가의 폭 40% 안, 20일선 > 120일선 > 240일선,
+  그 정배열이 깨지지 않은 채 종가가 20% 폭 안에서 40거래일 넘게 횡보, 그 뒤 5일선이 20일선을 넘은 지 20거래일 안
+- 횡보한 날수는 5일선이 20일선을 넘기 전날에서 거꾸로 센다. 넘은 뒤에도 정배열이 이어져야 한다
+  (그만큼 횡보했지만 5일선이 아직 20일선 아래인 종목은 '기다리는 종목', 정배열이지만 횡보 기간이 모자란 종목은 '조건을 채워 가는 종목'으로 따로 보여준다)
 - 점수(0~100): 다섯 가지 특징의 그날 순위와 세력찾기 점수(flow.py)를 반씩 섞는다. 2007~2020년에 이 모습이던 종목 가운데 아래에서 몇 %인지를 나타낸다
 - 목록에 새로 오른 종목은 다음 거래일 시가에 샀다고 보고 20·60·120·250거래일 뒤의 수익률을 남긴다. 한 번 남긴 값은 고치지 않는다
 - record/low.json: 지금 목록과 지난 종목의 수익률, record/high.json: 이어서 쓸 3년 최고 종가 (records 브랜치)
@@ -17,11 +19,12 @@ import flow
 from picks import HERE, RESEARCH, num, read, write
 
 RECORD, HIGH, OUT = (os.path.join(HERE, *p) for p in (("record", "low.json"), ("record", "high.json"), ("site", "low.json")))
-VER = 1  # 기록의 방식 번호
+VER = 2  # 기록의 방식 번호. 1은 오늘의 정배열만 보고, 횡보하는 동안 정배열이었는지는 확인하지 않았다
 START = "2026-12-30"  # 이날 종가로 처음 목록을 만든다. 그 전의 종목은 연구에서 계산한 것이다
-FALL, WIDTH, FRESH, YEARS3 = .30, .40, 20, 750
+FALL, WIDTH, BAND, LONG, FRESH, YEARS3 = .30, .40, .20, 40, 20, 750
 AFTER = (20, 60, 120, 250)  # 수익률을 남기는 거래일
 RENEW, RECENT = 120, 100  # 3년 최고 종가를 다시 잡는 간격, 사이트 시세로 늘 알 수 있어 적지 않는 최근 거래일
+CHART, SHOW = 120, (30, 10, 20)  # 그래프에 그리는 거래일, 그래프를 만드는 종목 수(후보, 기다리는 종목, 조건을 채워 가는 종목)
 
 
 def peaks(tape, c, n, base):
@@ -40,20 +43,30 @@ def peaks(tape, c, n, base):
 
 def stage(C, high):
     """종가들(거래가 있던 날만)과 3년 최고 종가(지금의 몇 배)로 본 모습
-    [조건을 몇 개 채웠나, 60일 폭, 5일선이 20일선을 넘은 지 며칠(아래면 None), 120일선만 아직 240일선 아래일 때 그 차이]
-    조건: 1 크게 떨어짐, 2 횡보, 3 정배열, 4 5일선이 20일선 위이고 넘은 지 20거래일 안"""
-    n, wide = len(C), max(C[-60:]) / min(C[-60:]) - 1
-    if 1 / high - 1 > -FALL or wide > WIDTH or n < 240:
-        return [int(1 / high - 1 <= -FALL and 1 + (wide <= WIDTH)), wide, None, None]
+    [조건을 몇 개 채웠나, 5일선이 20일선을 넘은 지 며칠(아래면 None), 정배열인 채 횡보한 날수, 그동안의 폭, 거꾸로 세기 시작한 날이 며칠 전인지]
+    조건: 1 크게 떨어짐, 2 횡보, 3 오늘 정배열, 4 정배열인 채 20% 폭 안에서 40거래일 넘게 횡보, 5 그 뒤 5일선이 20일선을 넘은 지 20거래일 안"""
+    n, step = len(C), 0 if 1 / high - 1 > -FALL else 1 if max(C[-60:]) / min(C[-60:]) - 1 > WIDTH or len(C) < 240 else 2
     sums = [0., *accumulate(C)]
-    ma = lambda k, i=n: (sums[i] - sums[i - k]) / k
-    a, b, c = ma(20), ma(120), ma(240)
-    if not a > b > c:
-        return [2, wide, None, b / c - 1 if a > c >= b else None]
-    ago = 0
+    ma = lambda k, i: (sums[i] - sums[i - k]) / k
+    even = lambda i: i >= 240 and ma(20, i) > ma(120, i) > ma(240, i)
+    if step < 2 or not even(n):
+        return [step, None, 0, 0., 0]
+
+    def calm(ago):
+        hi, lo, k = 0, 1e18, 0
+        while even(n - ago - k):
+            x = C[n - ago - k - 1]
+            if max(hi, x) / min(lo, x) - 1 > BAND:
+                break
+            hi, lo, k = max(hi, x), min(lo, x), k + 1
+        return [k, hi / lo - 1 if k else 0., ago]
+    ago = 0  # 5일선이 20일선 위에 있는 날수
     while ago < n - 21 and ma(5, n - ago) > ma(20, n - ago):
         ago += 1
-    return [3 + (0 < ago <= FRESH + 1), wide, ago - 1 if ago else None, None]
+    best = calm(ago)
+    if best[0] < LONG or not all(even(n - k) for k in range(ago)):
+        return [3, ago - 1 if ago else None, *calm(0)]  # 기간이 모자라거나, 돌파한 뒤에야 정배열이 된 종목은 오늘까지의 횡보를 센다
+    return [4 + (0 < ago <= FRESH + 1), ago - 1 if ago else None, *best]
 
 
 def points(q, total, rule):
@@ -76,51 +89,62 @@ def won(p):
     return round(p) if p >= 1000 else round(p, 1)
 
 
-def lines(tape, t, c):
-    """최근 60거래일의 [종가, 5일선, 20일선, 120일선, 240일선]. 지금 주가에 맞춘 원 단위, 셀 수 없는 날은 null"""
+def closes(tape, c, t, base):
+    """t일까지의 종가와, 그 앞에 연구 자료에서 이어 붙인 날수"""
     s = tape.stock(c)[0]
-    sums = [0., *accumulate(s["C"])]
-    unit = num(tape.daily[tape.site[t]][c]["Close"]) / s["C"][bisect.bisect_right(s["D"], t) - 1]
+    old = [x * s["C"][0] for x in base["old"].get(c, [])]
+    return old + s["C"][:bisect.bisect_right(s["D"], t)], len(old)
+
+
+def lines(tape, t, c, base):
+    """최근 120거래일의 [종가, 5일선, 20일선, 120일선, 240일선]. 지금 주가에 맞춘 원 단위, 셀 수 없는 날은 null"""
+    (C, more), D = closes(tape, c, t, base), tape.stock(c)[0]["D"]
+    sums = [0., *accumulate(C)]
+    unit = num(tape.daily[tape.site[t]][c]["Close"]) / C[-1]
     out = []
-    for x in range(t - 59, t + 1):
-        n = bisect.bisect_right(s["D"], x)
+    for x in range(t - CHART + 1, t + 1):
+        n = bisect.bisect_right(D, x) + more
         row = [unit * (sums[n] - sums[n - k]) / k if n >= k else None for k in (1, 5, 20, 120, 240)]
         out.append([p and won(p) for p in row])
     return out
 
 
-def look(tape, t, model, rule, base, was):
-    """t일 종가로 만든 목록. was: 하루 전 순위"""
-    f, q, total, _ = flow.marks(tape, t, model)
-    codes, high, shape = list(f), {}, {}
+def look(tape, near, d, model, rule, base, was):
+    """d일 종가로 만든 목록. near: 세력찾기와 함께 쓰는 시세, was: 하루 전 순위"""
+    f, q, total, _ = flow.marks(near, near.at[d], model)
+    codes, high, shape, t = list(f), {}, {}, tape.at[d]
     for c in codes:
-        s = tape.stock(c)[0]
-        n = bisect.bisect_right(s["D"], t)
-        high[c] = peaks(tape, c, n, base)[-1]
-        shape[c] = stage(s["C"][:n], high[c])
+        C, more = closes(tape, c, t, base)
+        high[c] = peaks(tape, c, len(C) - more, base)[-1]
+        shape[c] = stage(C, high[c])
     q = q | {"h750": flow.place([1 / high[c] - 1 for c in codes])}
     seen = []
     for i, c in enumerate(codes):
-        if shape[c][0] >= 3 and (shape[c][0] == 4 or shape[c][2] is None):  # 넘은 지 20거래일이 지난 종목은 뺀다
+        if shape[c][0] == 5 or shape[c][0] == 4 and shape[c][1] is None:  # 넘은 지 20거래일이 지난 종목은 뺀다
             v, part = points({k: x[i] for k, x in q.items()}, total[i], rule)
             seen.append((shape[c][0], v, c, part))
     seen.sort(key=lambda x: (-x[0], -x[1], x[2]))
     pct = lambda x: round(100 * x, 1)
-    year = [x for d in tape.days[max(0, t - 249):t + 1] if (x := tape.index["kospi"].get(d, (0, 0))[1])]
-    out = {"seen": len(codes), "steps": [sum(shape[c][0] >= k for c in codes) for k in (1, 2, 3, 4)], "kospi": pct(year[-1] / max(year) - 1),  # 코스피가 1년 고점에서 내려온 정도
+    year = [x for k in tape.days[max(0, t - 249):t + 1] if (x := tape.index["kospi"].get(k, (0, 0))[1])]
+    out = {"seen": len(codes), "steps": [sum(shape[c][0] >= k for c in codes) for k in range(1, 6)], "kospi": pct(year[-1] / max(year) - 1),  # 코스피가 1년 고점에서 내려온 정도
            "rank": {}, "top": {}, "wait": {}}
+
+    def fact(c):
+        """[원래 주가(3년 최고 종가)보다 얼마나 아래인지, 원래 주가, 정배열인 채 횡보한 날수, 그동안의 폭, 그 첫날]"""
+        D, (_, _, days, wide, ago) = tape.stock(c)[0]["D"], shape[c]
+        return [pct(1 / high[c] - 1), won(num(tape.daily[tape.site[t]][c]["Close"]) * high[c]), days, pct(wide), tape.days[D[max(0, bisect.bisect_right(D, t) - ago - days)]]]
     for k, v, c, part in seen:
-        s, (_, wide, ago, _) = tape.stock(c)[0], shape[c]
-        n = bisect.bisect_right(s["D"], t)
-        fact = [grade(v, rule), [round(p, 2) for p in part], pct(1 / high[c] - 1), pct(wide), won(num(tape.daily[tape.site[t]][c]["Close"]) * high[c])]
-        if k == 4:
+        mine = [grade(v, rule), [round(p, 2) for p in part], *fact(c)]
+        if k == 5:
+            s, ago = tape.stock(c)[0], shape[c][1]
+            n = bisect.bisect_right(s["D"], t)
             out["rank"][c] = len(out["rank"]) + 1
-            out["top"][c] = [out["rank"][c], was.get(c), *fact, ago, tape.days[s["D"][n - 1 - ago]], pct(s["C"][n - 1] / s["C"][n - 1 - ago] - 1)]
+            out["top"][c] = [out["rank"][c], was.get(c), *mine, ago, tape.days[s["D"][n - 1 - ago]], pct(s["C"][n - 1] / s["C"][n - 1 - ago] - 1)]
         else:
-            out["wait"][c] = fact
-    near = sorted((c for c in codes if (shape[c][3] or -1) > -.05), key=lambda c: -shape[c][3])  # 120일선이 240일선 아래 5% 안까지 올라온 종목
-    out["near"] = {c: [pct(shape[c][3]), pct(1 / high[c] - 1), pct(shape[c][1])] for c in near[:20]}
-    out["line"] = {c: lines(tape, t, c) for c in [*list(out["top"])[:30], *list(out["wait"])[:10]]}
+            out["wait"][c] = mine
+    grow = sorted((c for c in codes if shape[c][0] == 3), key=lambda c: (-shape[c][2], c))
+    out["grow"] = {c: [*fact(c), int(shape[c][1] is not None)] for c in grow[:SHOW[2]]}  # 끝은 5일선이 이미 20일선 위인지
+    out["line"] = {c: lines(tape, t, c, base) for k, n in zip(("top", "wait", "grow"), SHOW) for c in list(out[k])[:n]}
     return out
 
 
@@ -146,20 +170,21 @@ def follow(tape, t, e, cost):
     return e
 
 
-def advance(rec, data, daily, index, study):
+def advance(rec, data, daily, index, study, long):
     """아직 반영하지 않은 거래일을 차례로 계산한 기록을 돌려준다"""
     if rec.get("v") != VER:
         rec = {"v": VER, "last": None, "now": {}, "listed": study["listed"], "past": [{"c": c, "n": n, "d": d, "s": s, "r": [None] * 4, "k": [None] * 4} for c, n, d, s in study["past"]]}
     todo = [d for d in data["dates"] if d > (rec["last"] or "") and d >= START]
     if todo:
-        tape, rule = flow.shared(data, daily, index), study["rule"]
+        near, rule = flow.shared(data, daily, index), study["rule"]
+        tape = flow.Tape(*long, read(os.path.join(RESEARCH, "flow_seed.json.gz")), index) if long else near
         if not tape.whole[tape.at[todo[-1]]]:
             raise RuntimeError(f"{todo[-1]} 시세가 덜 들어왔습니다")
         model, base = read(os.path.join(RESEARCH, "flow_model.json")), highs(tape)
         for d in todo:
             t = tape.at[d]
             if tape.whole[t]:
-                now = look(tape, t, model, rule, base, rec["now"].get("rank", {}))
+                now = look(tape, near, d, model, rule, base, rec["now"].get("rank", {}))
                 for c in now["top"]:
                     if t - tape.at.get(rec["listed"].get(c), -99) > FRESH:  # 앞선 20거래일 동안 목록에 없던 종목만 새로 센다
                         rec["past"].append({"c": c, "n": tape.daily[tape.site[t]][c]["Name"], "d": d, "s": now["top"][c][2], "r": [None] * 4, "k": [None] * 4})
@@ -180,23 +205,25 @@ def renew(tape, t, base):
         if c[-1] == "0":
             s = tape.stock(c)[0]["D"]
             p, near = peaks(tape, c, len(s), base), len(s) - bisect.bisect_right(s, t - RECENT)
-            rows[c] = [x for k, r in zip(p[::2], p[1::2]) if k >= near for x in (k, float(f"{r:.5g}"))]
+            rows[c] = [x for k, r in zip(p[::2], p[1::2]) if k >= near for x in (k, float(f"{r:.7g}"))]
     write(HIGH, {"d": tape.days[t], "rows": rows}, separators=(",", ":"))
 
 
 def highs(tape):
-    """3년 최고 종가를 이어 셀 목록. 기록에 새로 잡아 둔 것이 있으면 그것을, 없으면 연구 자료를 쓴다"""
-    base = read(HIGH if os.path.exists(HIGH) else os.path.join(RESEARCH, "low_seed.json.gz"))
-    return {"t": tape.at[base["d"]], "rows": base["rows"]}
+    """3년 최고 종가를 이어 셀 목록. 기록에 새로 잡아 둔 것이 있으면 그것을, 없으면 연구 자료를 쓴다. old: 시세의 첫날보다 앞선 종가(첫 종가의 몇 배)"""
+    seed = read(os.path.join(RESEARCH, "low_seed.json.gz"))
+    base = read(HIGH) if os.path.exists(HIGH) else seed
+    return {"t": tape.at[base["d"]], "rows": base["rows"], "old": seed["old"] if tape.days[0] == seed["from"] else {}}
 
 
-def update(data, daily, index):
-    """index: {"kospi"|"kosdaq": {날짜: (시가, 종가)}}. 어느 날 종가로 계산됐는지 돌려준다"""
+def update(data, daily, index, long=None):
+    """index: {"kospi"|"kosdaq": {날짜: (시가, 종가)}}, long: 240일선의 순서를 몇 달 거슬러 볼 더 긴 시세 (data, daily). 없으면 data와 daily로 충분한 것이다.
+    어느 날 종가로 계산됐는지 돌려준다"""
     load = lambda: read(RECORD) if os.path.exists(RECORD) else {}
     rec, study = load(), read(os.path.join(RESEARCH, "low.json"))
     if not data["provisional"]:  # 장중 잠정치로는 계산하지 않는다
         try:
-            rec = advance(rec, data, daily, index, study)
+            rec = advance(rec, data, daily, index, study, long)
         except Exception as e:  # 하루치를 못 해도 앞서 계산한 내용은 계속 보여주고, 다음 갱신 때 다시 한다
             print(f"::warning::저점돌파 찾기 계산을 다음 갱신으로 미룹니다: {type(e).__name__} {e}", file=sys.stderr)
             rec = load()
@@ -207,5 +234,5 @@ def update(data, daily, index):
     if rec != load():
         write(RECORD, rec, separators=(",", ":"))
     write(OUT, {"v": VER, "now": {k: v for k, v in rec["now"].items() if k != "rank"}, "live": START, "past": [[e["c"], e["n"], e["d"], e["s"], e["r"], e["k"], e.get("now")] for e in rec["past"][-600:]], "themes": list(study["rule"]["themes"]),
-                "rule": {k: study["rule"][k] for k in ("cost",)}, "study": {k: v for k, v in study.items() if k not in ("rule", "past", "listed")}}, separators=(",", ":"))
+                "rule": {"cost": study["rule"]["cost"], "long": LONG}, "study": {k: v for k, v in study.items() if k not in ("rule", "past", "listed")}}, separators=(",", ":"))
     return rec["now"]["d"]

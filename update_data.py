@@ -30,7 +30,8 @@ CACHE = os.path.join(HERE, "cache")
 KRX_INDEX = os.path.join(CACHE, "index.json")
 OUT = os.path.join(HERE, "site", "data.json")
 FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
-MAX_DAYS = 260            # 최대 약 1년치 유지 (세 후보찾기에 251일이 필요)
+MAX_DAYS = 260            # 최대 약 1년치 유지 (추세 후보찾기와 세력찾기에 251일이 필요)
+LONG_DAYS = 400           # 저점돌파 찾기는 240일선이 늘어선 순서를 몇 달 거슬러 보므로 더 긴 시세를 따로 넘긴다
 SPLIT = 0.35                # 가격제한폭(30%)을 넘는 차이는 액면분할 등으로 본다
 KRX_READY = dt.time(16, 0)     # KRX 통계에 종가(15:30)가 반영되었다고 보는 시각
 SOURCE_READY = dt.time(16, 20)  # 출처가 이 시각 이후에 갱신되었으면 종가가 담긴 것으로 본다
@@ -330,9 +331,10 @@ def build():
     settled, direct = confirm_close(now, src, list(index.values()), force)
     if force and not settled:
         settled, direct = confirm_close(now, src, list(index.values()))
-    days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-MAX_DAYS:]
+    days = sorted(d for d in kospi if d in kosdaq and d >= FIRST_DAY)[-LONG_DAYS:]
     if not days:
         raise RuntimeError("지수 데이터를 받지 못했습니다.")
+    since = days[-MAX_DAYS:][0]  # 화면과 앞의 두 후보찾기는 이날부터 쓴다
 
     nexts = days[1:] + [None]
     with ThreadPoolExecutor(8) as ex:
@@ -343,9 +345,15 @@ def build():
         days, loaded = days[:-1], loaded[:-1]
     daily = [{r["Code"]: r for r in rs} if rs else None for rs in loaded]
     closes, partial, restored = restore_closes(days, daily)
-    missing = [d for d, c in zip(days, closes) if c is None]
+    missing = [d for d, c in zip(days, closes) if c is None and d >= since]
     keep = [i for i, c in enumerate(closes) if c is not None]
     days, daily, closes = ([x[i] for i in keep] for x in (days, daily, closes))
+    long = None
+    if days[0] < since:
+        long = {"dates": days, "partial": sorted(partial), "restored": restored}, daily
+        k = next(i for i, d in enumerate(days) if d >= since)
+        days, daily, closes = days[k:], daily[k:], closes[k:]
+        partial, restored = {d for d in partial if d >= since}, [d for d in restored if d >= since]
     loose = {i for i, d in enumerate(days) if d in partial or d in restored}
     # 거래량 평균은 하루치가 온전한 날만 사용
     full = [d for d, day in zip(daily[:-1], days) if d and day not in partial][-20:]
@@ -407,7 +415,7 @@ def build():
     except Exception as e:
         print(f"::warning::세력찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     try:
-        fresh = low.update(data, daily, index)
+        fresh = low.update(data, daily, index, long)
     except Exception as e:
         print(f"::warning::저점돌파 찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
