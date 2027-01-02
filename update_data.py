@@ -18,6 +18,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import flow
+import low
 import picks
 
 RAW = "https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/{}/data/"
@@ -29,7 +30,7 @@ CACHE = os.path.join(HERE, "cache")
 KRX_INDEX = os.path.join(CACHE, "index.json")
 OUT = os.path.join(HERE, "site", "data.json")
 FIRST_DAY = "2026-03-06"  # 출처에 전 종목 시세가 존재하는 첫 거래일
-MAX_DAYS = 260            # 최대 약 1년치 유지 (두 후보찾기에 251일이 필요)
+MAX_DAYS = 260            # 최대 약 1년치 유지 (세 후보찾기에 251일이 필요)
 SPLIT = 0.35                # 가격제한폭(30%)을 넘는 차이는 액면분할 등으로 본다
 KRX_READY = dt.time(16, 0)     # KRX 통계에 종가(15:30)가 반영되었다고 보는 시각
 SOURCE_READY = dt.time(16, 20)  # 출처가 이 시각 이후에 갱신되었으면 종가가 담긴 것으로 본다
@@ -322,7 +323,7 @@ def build():
     today = now.date()
     src, ref = source_commit()
     BASE = RAW.format(ref)  # 한 번의 갱신은 같은 시점의 파일만 사용
-    years = [today.year - 1, today.year]
+    years = range(max(int(FIRST_DAY[:4]), today.year - 2), today.year + 1)  # 새해 초에는 지난해만으로 1년치가 안 된다
     index = {k: load_index(s, years) for k, s in (("kospi", "ks11"), ("kosdaq", "kq11"), ("ks200", "ks200"))}
     kospi, kosdaq = index["kospi"], index["kosdaq"]
     force = os.environ.get("FORCE_KRX") == "1"  # 시험용: 원본 자료가 있어도 KRX에서 받는다
@@ -396,7 +397,7 @@ def build():
     with open(OUT + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
     os.replace(OUT + ".tmp", OUT)
-    chosen = found = None  # 두 후보찾기가 어느 날 종가로 계산됐는지. 감시 작업(ensure_close.py)이 확인한다
+    chosen = found = fresh = None  # 세 후보찾기가 어느 날 종가로 계산됐는지. 감시 작업(ensure_close.py)이 확인한다
     try:
         chosen = picks.update(data, daily, index)
     except Exception as e:  # 후보 계산이 실패해도 시세는 갱신한다
@@ -405,8 +406,12 @@ def build():
         found = flow.update(data, daily, index)
     except Exception as e:
         print(f"::warning::세력찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
+    try:
+        fresh = low.update(data, daily, index)
+    except Exception as e:
+        print(f"::warning::저점돌파 찾기 갱신 실패: {type(e).__name__} {e}", file=sys.stderr)
     with open(os.path.join(HERE, "site", "version.json"), "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen, "flow": found}, f)
+        json.dump({k: data[k] for k in ("updated", "settled", "provisional", "direct")} | {"last": days[-1], "picks": chosen, "flow": found, "low": fresh}, f)
     return data
 
 

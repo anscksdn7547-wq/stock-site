@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""장 마감 시세와 그날의 두 후보찾기가 사이트에 반영될 때까지 책임지는 감시 작업 (GitHub Actions에서 실행).
+"""장 마감 시세와 그날의 세 후보찾기가 사이트에 반영될 때까지 책임지는 감시 작업 (GitHub Actions에서 실행).
 
 GitHub의 예약 실행은 자주 늦거나 건너뛴다. 그래서 하루에 여러 번 예약해 두고, 그중 하나라도
 실행되면 마감까지 기다렸다가 배포를 시키고, 실제 사이트에서 확인될 때까지 다시 시도한다.
@@ -27,7 +27,7 @@ def settled():
     try:
         with urllib.request.urlopen(f"{SITE}version.json?t={time.time()}", timeout=20) as r:
             v = json.load(r)
-        for key, name in (("picks", "추세 후보찾기"), ("flow", "세력찾기")):
+        for key, name in (("picks", "추세 후보찾기"), ("flow", "세력찾기"), ("low", "저점돌파 찾기")):
             if not v["provisional"] and (v.get(key) or "") < v["last"]:
                 log(f"{v['last']} {name}가 아직 계산되지 않았습니다 (마지막 계산: {v.get(key)})")
                 return ""

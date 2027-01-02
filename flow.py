@@ -41,7 +41,7 @@ class Tape:
         self.whole = [t not in self.site or bool(daily[self.site[t]]) and (t in filled or d not in odd) for t, d in enumerate(self.days)]
         # 거래량까지 아는 날의 수. 장중에 받은 날은 종목의 잘못이 아니므로 기간을 셀 때 빼놓는다
         self.tick = list(accumulate(int(w or t in filled) for t, w in enumerate(self.whole)))
-        self.daily, self.seed, self.unit, self.index, self.memo = daily, seed["rows"], seed["unit"], index, {}
+        self.daily, self.seed, self.unit, self.index, self.memo, self.marks = daily, seed["rows"], seed["unit"], index, {}, {}
 
     def rows(self, c):
         """[(날, 시가, 고가, 저가, 종가, 기준가, 거래량, 거래대금, 시가총액)]. 모르는 값은 None"""
@@ -275,15 +275,31 @@ def trace(f):
     return [p("box20"), p("r20"), round(math.exp(f["v5_60"]), 2), p("hi250"), p("lo250"), f["abs60"], f["nbig250"], p("obv60"), p("cmf60"), p("avh250"), round(math.exp(f["lamt20"]) / 1e8, 1)]
 
 
+made = []  # 마지막으로 만든 시세
+
+
+def shared(data, daily, index):
+    """저점돌파 찾기(low.py)와 함께 쓰는 시세. 같은 자료로 두 번 만들지 않는다"""
+    if not made or made[0] is not daily:
+        made[:] = [daily, Tape(data, daily, read(os.path.join(RESEARCH, "flow_seed.json.gz")), index)]
+    return made[1]
+
+
+def marks(tape, t, model):
+    """t일에 살핀 {종목: 신호}, 신호마다의 순위, 점수, 점수를 나눈 값. 저점돌파 찾기도 같은 값을 쓰므로 계산한 것은 남겨 둔다"""
+    if t not in tape.marks:
+        f = scan(tape, t)
+        if len(f) < 300:
+            raise RuntimeError(f"살펴본 종목이 너무 적습니다: {len(f)}")
+        rank = {k: place([f[c][k] for c in f]) for k in model["names"]}
+        tape.marks[t] = f, rank, *score(list(zip(*rank.values())), model)
+    return tape.marks[t]
+
+
 def look(tape, t, model, was, held):
     """t일 종가로 매긴 순위표. was: 하루 전 순위, held: 담고 있는 종목"""
-    f, rule = scan(tape, t), model["rule"]
-    if len(f) < 300:
-        raise RuntimeError(f"살펴본 종목이 너무 적습니다: {len(f)}")
-    codes = list(f)
-    X = list(zip(*(place([f[c][k] for c in codes]) for k in model["names"])))
-    total, why = score(X, model)
-    every = sorted(total)
+    (f, _, total, why), rule = marks(tape, t, model), model["rule"]
+    codes, every = list(f), sorted(total)
     order = sorted((i for i, c in enumerate(codes) if f[c]["lamt20"] >= math.log(rule["amount"]) and f[c]["lcap"] >= math.log(rule["cap"])), key=lambda i: (-total[i], codes[i]))
     rank = {codes[i]: k + 1 for k, i in enumerate(order)}
     for i, c in enumerate(codes):  # 담은 뒤에 시가총액이나 거래대금이 기준 아래로 줄어든 종목은 점수만 견준다
@@ -358,7 +374,7 @@ def advance(rec, data, daily, index, model):
         rec = {"v": VER, "last": None, "now": {}, "book": {"v": {}, "cash": 100, "in": [], "out": [], "at": {}, "nav": [[START, 100, 100, 100]], "log": [], "done": []}}
     todo = [d for d in data["dates"] if d > (rec["last"] or "") and d >= START]
     if todo:
-        tape, b = Tape(data, daily, read(os.path.join(RESEARCH, "flow_seed.json.gz")), index), rec["book"]
+        tape, b = shared(data, daily, index), rec["book"]
         if not tape.whole[tape.at[todo[-1]]]:  # 앞선 날들의 종가도 마지막 날의 기준가로 확인하므로 함께 미룬다
             raise RuntimeError(f"{todo[-1]} 시세가 덜 들어왔습니다")
         for d in todo:

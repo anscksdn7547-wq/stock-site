@@ -779,11 +779,11 @@ def seed(folder):
         z.write(json.dumps({"days": when, "next": site["dates"][0], "unit": unit, "rows": out}, separators=(",", ":")).encode())
 
 
-def main(folder, work, fill=False):
+def prepare(folder, work, say):
+    """자료, 신호와 결과, 순위, 두 해마다 새로 배운 점수를 작업 폴더에 만든다. 끝낸 단계는 건너뛴다 (low_study.py도 쓴다)"""
     global W
-    W, t0 = work, time.time()
+    W = work
     os.makedirs(W, exist_ok=True)
-    say = lambda x: print(f"{time.time() - t0:5.0f}초 {x}", flush=True)
     steps = ((["aC"], "자료", lambda p: grid(folder, p), 4), (["y_c1"], "신호와 결과", signals, 4), (["a_dn"], "견줄 평균", lambda p: peers(), 1),
              ([f"q_{k}" for k in NAMES], "순위", lambda p: p.map(place, NAMES, 1), 4), (["score"], "두 해마다 새로 배운 점수", walk, 2))
     for files, title, step, n in steps:
@@ -792,6 +792,12 @@ def main(folder, work, fill=False):
                 step(pool)
             kept.clear()
         say(title)
+
+
+def main(folder, work, fill=False):
+    t0 = time.time()
+    say = lambda x: print(f"{time.time() - t0:5.0f}초 {x}", flush=True)
+    prepare(folder, work, say)
     with Pool(2) as pool:
         groups = dict(pool.map(learn, [(k, LAST + 1) for k in ("mix", "mixm")], 1))
     model = {"rule": {"n": SLOTS, "out": OUT, "cap": CAP, "amount": AMOUNT, "cost": COST}, "names": NAMES, "themes": {k: v.split() for k, v in THEMES.items()}, "groups": groups}
